@@ -54,8 +54,12 @@ class ProjectRepository {
     _bump();
   }
 
-  Future<void> _touch(int projectId) =>
-      _db.update('projects', {'updated_at': DateTime.now().millisecondsSinceEpoch}, where: 'id = ?', whereArgs: [projectId]);
+  Future<void> _touch(int projectId) => _db.update(
+    'projects',
+    {'updated_at': DateTime.now().millisecondsSinceEpoch},
+    where: 'id = ?',
+    whereArgs: [projectId],
+  );
 
   // Notlar -----------------------------------------------------------------
   Future<List<Note>> listNotes(int projectId) async {

@@ -67,7 +67,9 @@ class _PoleForcePageState extends State<PoleForcePage> {
       ],
       span1M: req(_span1, 'Açıklık 1'),
       span2M: _fn == PoleFunction.nihayet ? 0 : req(_span2, 'Açıklık 2'),
-      angleDeg: _fn == PoleFunction.tasiyici || _fn == PoleFunction.nihayet ? (opt(_angle) ?? 0) : req(_angle, 'Sapma açısı'),
+      angleDeg: _fn == PoleFunction.tasiyici || _fn == PoleFunction.nihayet
+          ? (opt(_angle) ?? 0)
+          : req(_angle, 'Sapma açısı'),
       poleHeightM: h,
       poleWindAreaM2: pole?.windAreaM2 ?? h * 0.09,
       poleDragCoeff: pole?.dragCoeff ?? 2.8,
@@ -109,7 +111,8 @@ class _PoleForcePageState extends State<PoleForcePage> {
               controller: _span1,
               onChanged: _refresh,
             ),
-            if (_fn != PoleFunction.nihayet) NumField(label: 'Açıklık 2', suffix: 'm', controller: _span2, onChanged: _refresh),
+            if (_fn != PoleFunction.nihayet)
+              NumField(label: 'Açıklık 2', suffix: 'm', controller: _span2, onChanged: _refresh),
           ]),
           FieldRow([
             if (_fn == PoleFunction.kose || _fn == PoleFunction.durdurucu || _fn == PoleFunction.tasiyici)
@@ -127,7 +130,8 @@ class _PoleForcePageState extends State<PoleForcePage> {
             initialValue: _ice,
             decoration: const InputDecoration(labelText: 'Buz yükü bölgesi (düşey yük için)'),
             items: [
-              for (final z in [1, 2, 3, 4, 5]) DropdownMenuItem(value: z, child: Text('$z. bölge  (k = ${fmt(iceK(z), 1)})')),
+              for (final z in [1, 2, 3, 4, 5])
+                DropdownMenuItem(value: z, child: Text('$z. bölge  (k = ${fmt(iceK(z), 1)})')),
             ],
             onChanged: (v) => setState(() => _ice = v ?? 1),
           ),
@@ -263,11 +267,14 @@ class _PoleForcePageState extends State<PoleForcePage> {
           color: c == res.governing ? AppColors.cyan : (c.abnormal ? AppColors.textDim : null),
         ),
       ResultLine('Düşey yük (iletken + buz)', fmt(res.verticalLoadDaN, 0), unit: 'daN'),
-      if (res.poleWindTopDaN > 0) ResultLine('Direk rüzgarı (tepeye indirgenmiş)', fmt(res.poleWindTopDaN, 0), unit: 'daN'),
+      if (res.poleWindTopDaN > 0)
+        ResultLine('Direk rüzgarı (tepeye indirgenmiş)', fmt(res.poleWindTopDaN, 0), unit: 'daN'),
     ];
     if (pole != null) {
       final u = req0 / pole.nominalForceDaN * 100;
-      lines.add(ResultLine('${pole.name} kullanım oranı', '%${fmt(u, 0)}', color: u <= 100 ? AppColors.lime : AppColors.red));
+      lines.add(
+        ResultLine('${pole.name} kullanım oranı', '%${fmt(u, 0)}', color: u <= 100 ? AppColors.lime : AppColors.red),
+      );
     }
     final suitable = <PoleFamily, Pole>{};
     for (final p in poles) {
@@ -311,7 +318,10 @@ class _PoleForcePageState extends State<PoleForcePage> {
                         const Icon(Icons.check_circle_outline, size: 18, color: AppColors.lime),
                         const SizedBox(width: 8),
                         Expanded(child: Text(p.name)),
-                        Text('%${fmt(req0 / p.nominalForceDaN * 100, 0)}', style: const TextStyle(color: AppColors.textDim)),
+                        Text(
+                          '%${fmt(req0 / p.nominalForceDaN * 100, 0)}',
+                          style: const TextStyle(color: AppColors.textDim),
+                        ),
                       ],
                     ),
                   ),

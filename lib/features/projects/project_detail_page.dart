@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/ui/app_nav.dart';
 import '../../core/ui/format.dart';
 import '../../core/ui/theme.dart';
 import '../../core/ui/widgets.dart';
@@ -65,7 +66,10 @@ class _ProjectDetailPageState extends State<ProjectDetailPage> with SingleTicker
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(note == null ? 'Yeni not' : 'Notu düzenle', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+            Text(
+              note == null ? 'Yeni not' : 'Notu düzenle',
+              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+            ),
             const SizedBox(height: 12),
             TextField(
               controller: c,
@@ -138,6 +142,11 @@ class _ProjectDetailPageState extends State<ProjectDetailPage> with SingleTicker
         title: Text(p.name, overflow: TextOverflow.ellipsis),
         actions: [
           IconButton(
+            tooltip: 'Haritada aç',
+            icon: const Icon(Icons.map_outlined),
+            onPressed: () => AppNav.showProjectOnMap(widget.projectId),
+          ),
+          IconButton(
             tooltip: 'Düzenle',
             icon: const Icon(Icons.edit_outlined),
             onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => ProjectFormPage(project: p))),
@@ -157,7 +166,11 @@ class _ProjectDetailPageState extends State<ProjectDetailPage> with SingleTicker
         ),
       ),
       floatingActionButton: switch (_tabs.index) {
-        0 => FloatingActionButton.extended(onPressed: () => _editNote(), icon: const Icon(Icons.add), label: const Text('Not')),
+        0 => FloatingActionButton.extended(
+          onPressed: () => _editNote(),
+          icon: const Icon(Icons.add),
+          label: const Text('Not'),
+        ),
         1 => Row(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -200,7 +213,10 @@ class _ProjectDetailPageState extends State<ProjectDetailPage> with SingleTicker
           background: Container(
             alignment: Alignment.centerRight,
             padding: const EdgeInsets.only(right: 20),
-            decoration: BoxDecoration(color: AppColors.red.withValues(alpha: 0.2), borderRadius: BorderRadius.circular(20)),
+            decoration: BoxDecoration(
+              color: AppColors.red.withValues(alpha: 0.2),
+              borderRadius: BorderRadius.circular(20),
+            ),
             child: const Icon(Icons.delete_outline, color: AppColors.red),
           ),
           onDismissed: (_) => repo.deleteNote(n),
@@ -238,7 +254,11 @@ class _ProjectDetailPageState extends State<ProjectDetailPage> with SingleTicker
     }
     return GridView.builder(
       padding: const EdgeInsets.fromLTRB(12, 12, 12, 100),
-      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 3, mainAxisSpacing: 6, crossAxisSpacing: 6),
+      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: 3,
+        mainAxisSpacing: 6,
+        crossAxisSpacing: 6,
+      ),
       itemCount: _photos.length,
       itemBuilder: (_, i) {
         final ph = _photos[i];
@@ -290,7 +310,10 @@ class _ProjectDetailPageState extends State<ProjectDetailPage> with SingleTicker
             ],
           ),
         ),
-        if (p.description.isNotEmpty) ...[const SectionTitle('Açıklama'), GlowCard(child: SelectableText(p.description))],
+        if (p.description.isNotEmpty) ...[
+          const SectionTitle('Açıklama'),
+          GlowCard(child: SelectableText(p.description)),
+        ],
       ],
     );
   }

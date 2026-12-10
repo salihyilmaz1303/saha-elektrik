@@ -26,7 +26,12 @@ class _ProjectFormPageState extends State<ProjectFormPage> {
 
   Future<void> _pickDate(bool start) async {
     final initial = (start ? _start : _end) ?? DateTime.now();
-    final d = await showDatePicker(context: context, initialDate: initial, firstDate: DateTime(2000), lastDate: DateTime(2100));
+    final d = await showDatePicker(
+      context: context,
+      initialDate: initial,
+      firstDate: DateTime(2000),
+      lastDate: DateTime(2100),
+    );
     if (d != null) setState(() => start ? _start = d : _end = d);
   }
 
@@ -127,7 +132,8 @@ class _ProjectFormPageState extends State<ProjectFormPage> {
             decoration: const InputDecoration(labelText: 'Koordinat sistemi (ITRF96 3° dilim)'),
             items: [
               const DropdownMenuItem(value: null, child: Text('Belirtilmedi')),
-              for (final z in [27, 30, 33, 36, 39, 42, 45]) DropdownMenuItem(value: z, child: Text('ITRF96 / 3° TM, DOM $z')),
+              for (final z in [27, 30, 33, 36, 39, 42, 45])
+                DropdownMenuItem(value: z, child: Text('ITRF96 / 3° TM, DOM $z')),
             ],
             onChanged: (v) => setState(() => _zone = v),
           ),

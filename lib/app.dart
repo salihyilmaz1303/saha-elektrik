@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'core/ui/app_nav.dart';
 import 'core/ui/theme.dart';
 import 'features/calc/ui/calc_hub_page.dart';
 import 'features/map/map_page.dart';
@@ -34,7 +35,21 @@ class HomeShell extends StatefulWidget {
 }
 
 class _HomeShellState extends State<HomeShell> {
-  int _index = 0;
+  int get _index => AppNav.tab.value;
+
+  @override
+  void initState() {
+    super.initState();
+    AppNav.tab.addListener(_onTab);
+  }
+
+  @override
+  void dispose() {
+    AppNav.tab.removeListener(_onTab);
+    super.dispose();
+  }
+
+  void _onTab() => setState(() {});
 
   // Her sekmenin kendi Navigator'ı var: iş detayına girip sekme değiştirseniz
   // de döndüğünüzde kaldığınız yerde olursunuz.
@@ -73,7 +88,7 @@ class _HomeShellState extends State<HomeShell> {
               if (i == _index) {
                 _navKeys[i].currentState?.popUntil((r) => r.isFirst);
               } else {
-                setState(() => _index = i);
+                AppNav.tab.value = i;
               }
             },
             destinations: const [
@@ -87,7 +102,11 @@ class _HomeShellState extends State<HomeShell> {
                 selectedIcon: Icon(Icons.calculate_rounded),
                 label: 'Hesaplamalar',
               ),
-              NavigationDestination(icon: Icon(Icons.map_outlined), selectedIcon: Icon(Icons.map_rounded), label: 'Harita'),
+              NavigationDestination(
+                icon: Icon(Icons.map_outlined),
+                selectedIcon: Icon(Icons.map_rounded),
+                label: 'Harita',
+              ),
             ],
           ),
         ),

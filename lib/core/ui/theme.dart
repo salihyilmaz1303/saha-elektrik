@@ -14,7 +14,11 @@ class AppColors {
   static const text = Color(0xFFE8F1FF);
   static const textDim = Color(0xFF8A98B5);
 
-  static const accentGradient = LinearGradient(colors: [cyan, violet], begin: Alignment.topLeft, end: Alignment.bottomRight);
+  static const accentGradient = LinearGradient(
+    colors: [cyan, violet],
+    begin: Alignment.topLeft,
+    end: Alignment.bottomRight,
+  );
 }
 
 ThemeData buildTheme() {
@@ -101,7 +105,9 @@ ThemeData buildTheme() {
         ),
       ),
     ),
-    pageTransitionsTheme: const PageTransitionsTheme(builders: {TargetPlatform.android: FadeForwardsPageTransitionsBuilder()}),
+    pageTransitionsTheme: const PageTransitionsTheme(
+      builders: {TargetPlatform.android: FadeForwardsPageTransitionsBuilder()},
+    ),
     dividerTheme: const DividerThemeData(color: Color(0x14FFFFFF)),
   );
 }

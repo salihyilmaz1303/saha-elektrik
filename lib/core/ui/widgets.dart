@@ -10,7 +10,13 @@ String trUpper(String s) => s.replaceAll('i', 'İ').replaceAll('ı', 'I').toUppe
 
 /// Hafif parlayan kenarlıklı kart.
 class GlowCard extends StatelessWidget {
-  const GlowCard({super.key, required this.child, this.padding = const EdgeInsets.all(16), this.onTap, this.glow = false});
+  const GlowCard({
+    super.key,
+    required this.child,
+    this.padding = const EdgeInsets.all(16),
+    this.onTap,
+    this.glow = false,
+  });
   final Widget child;
   final EdgeInsets padding;
   final VoidCallback? onTap;
@@ -28,7 +34,9 @@ class GlowCard extends StatelessWidget {
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
-        boxShadow: glow ? [BoxShadow(color: AppColors.cyan.withValues(alpha: 0.12), blurRadius: 24, spreadRadius: -4)] : null,
+        boxShadow: glow
+            ? [BoxShadow(color: AppColors.cyan.withValues(alpha: 0.12), blurRadius: 24, spreadRadius: -4)]
+            : null,
       ),
       child: Padding(
         padding: const EdgeInsets.all(1),
@@ -64,7 +72,12 @@ class SectionTitle extends StatelessWidget {
         Expanded(
           child: Text(
             trUpper(text),
-            style: const TextStyle(fontSize: 12, letterSpacing: 1.4, fontWeight: FontWeight.w700, color: AppColors.textDim),
+            style: const TextStyle(
+              fontSize: 12,
+              letterSpacing: 1.4,
+              fontWeight: FontWeight.w700,
+              color: AppColors.textDim,
+            ),
           ),
         ),
         ?trailing,
@@ -135,7 +148,10 @@ class FieldRow extends StatelessWidget {
     child: Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        for (var i = 0; i < children.length; i++) ...[if (i > 0) const SizedBox(width: 10), Expanded(child: children[i])],
+        for (var i = 0; i < children.length; i++) ...[
+          if (i > 0) const SizedBox(width: 10),
+          Expanded(child: children[i]),
+        ],
       ],
     ),
   );

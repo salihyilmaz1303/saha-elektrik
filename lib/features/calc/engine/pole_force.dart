@@ -170,10 +170,13 @@ PoleForceResult calculatePoleForce(PoleForceInput i) {
   final weightSpan = i.function == PoleFunction.nihayet ? i.span1M / 2 : (i.span1M + i.span2M) / 2;
 
   double k(ConductorGroup g) => (g.attachHeightM / i.poleHeightM).clamp(0.0, 1.5);
-  double w(ConductorGroup g) => conductorWindForce(diameterMm: g.diameterMm, windSpanM: windSpan, heightM: g.attachHeightM);
+  double w(ConductorGroup g) =>
+      conductorWindForce(diameterMm: g.diameterMm, windSpanM: windSpan, heightM: g.attachHeightM);
 
   // Direğin kendi rüzgar yükü; alan merkezi ~ H/2 → tepeye indirgenmiş = F/2.
-  final poleWindTop = i.includePoleWind ? i.poleDragCoeff * poleWindPressure(i.poleHeightM) * i.poleWindAreaM2 * 0.5 : 0.0;
+  final poleWindTop = i.includePoleWind
+      ? i.poleDragCoeff * poleWindPressure(i.poleHeightM) * i.poleWindAreaM2 * 0.5
+      : 0.0;
 
   double sumOver(double Function(ConductorGroup g) f) => i.groups.fold(0.0, (s, g) => s + f(g));
 
@@ -184,7 +187,9 @@ PoleForceResult calculatePoleForce(PoleForceInput i) {
   switch (i.function) {
     case PoleFunction.tasiyici:
       final angleResultant = sumOver((g) => g.count * 2 * g.tensionDaN * sinH * k(g));
-      cases.add(LoadCase('Hatta dik rüzgar', transverseWind * cosH + angleResultant + poleWindTop, detail: 'Σ n·c·p·d·a·(h/H)'));
+      cases.add(
+        LoadCase('Hatta dik rüzgar', transverseWind * cosH + angleResultant + poleWindTop, detail: 'Σ n·c·p·d·a·(h/H)'),
+      );
       cases.add(
         LoadCase(
           'Hat yönünde %2 tek taraflı çekme',
@@ -194,7 +199,12 @@ PoleForceResult calculatePoleForce(PoleForceInput i) {
       );
       final maxBreak = i.groups.map((g) => g.tensionDaN / 3 * k(g)).reduce(math.max);
       cases.add(
-        LoadCase('İletken kopması (T/3, anormal)', maxBreak, abnormal: true, detail: 'Burulma momenti de kontrol edilmeli'),
+        LoadCase(
+          'İletken kopması (T/3, anormal)',
+          maxBreak,
+          abnormal: true,
+          detail: 'Burulma momenti de kontrol edilmeli',
+        ),
       );
       if (i.angleDeg > 0) {
         notes.add('Taşıyıcı direkte sapma açısı girildi; büyük açılarda köşe direk seçin.');

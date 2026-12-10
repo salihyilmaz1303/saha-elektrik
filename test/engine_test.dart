@@ -20,7 +20,10 @@ void main() {
       // c=1,2 p=44 d=0,01011 a=100 → 53,4 daN
       expect(conductorWindForce(diameterMm: 10.11, windSpanM: 100, heightM: 10), closeTo(53.38, 0.05));
       // a > 200 m: 80 + 0,6a
-      expect(conductorWindForce(diameterMm: 21.79, windSpanM: 300, heightM: 10), closeTo(1.0 * 44 * 0.02179 * 260, 0.01));
+      expect(
+        conductorWindForce(diameterMm: 21.79, windSpanM: 300, heightM: 10),
+        closeTo(1.0 * 44 * 0.02179 * 260, 0.01),
+      );
     });
 
     test('taşıyıcı: enine rüzgar belirleyici', () {
@@ -71,7 +74,16 @@ void main() {
       final r = calculatePoleForce(
         const PoleForceInput(
           function: PoleFunction.nihayet,
-          groups: [ConductorGroup(label: 'x', count: 3, diameterMm: 10.11, weightKgPerM: 0.2, tensionDaN: 500, attachHeightM: 8)],
+          groups: [
+            ConductorGroup(
+              label: 'x',
+              count: 3,
+              diameterMm: 10.11,
+              weightKgPerM: 0.2,
+              tensionDaN: 500,
+              attachHeightM: 8,
+            ),
+          ],
           span1M: 100,
           span2M: 0,
           angleDeg: 0,
