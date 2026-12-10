@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'core/ui/app_nav.dart';
 import 'core/ui/theme.dart';
+import 'core/update/update_ui.dart';
 import 'features/calc/ui/calc_hub_page.dart';
 import 'features/map/map_page.dart';
 import 'features/projects/projects_page.dart';
@@ -41,6 +42,10 @@ class _HomeShellState extends State<HomeShell> {
   void initState() {
     super.initState();
     AppNav.tab.addListener(_onTab);
+    // Açılışı yavaşlatmadan, birkaç saniye sonra sessizce güncelleme denetle.
+    Future<void>.delayed(const Duration(seconds: 3), () {
+      if (mounted) checkForUpdateOnStart(context);
+    });
   }
 
   @override
