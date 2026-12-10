@@ -9,7 +9,7 @@ import '../../features/calc/data/poles.dart';
 ///  projects, notes, photos — Projeler modülü
 ///  poles                   — düzenlenebilir direk kataloğu
 ///  points                  — GPS / haritadan alınan noktalar
-///  layers                  — projeye bağlı DXF/DWG katmanları (ileride)
+///  layers                  — projeye bağlı DWG/DXF çizimleri
 class AppDatabase {
   AppDatabase._();
   static final AppDatabase instance = AppDatabase._();
@@ -22,7 +22,7 @@ class AppDatabase {
     final dir = await getDatabasesPath();
     _db = await openDatabase(
       p.join(dir, 'saha_elektrik.db'),
-      version: 2,
+      version: 3,
       onConfigure: (db) => db.execute('PRAGMA foreign_keys = ON'),
       onCreate: (db, v) async {
         final b = db.batch();
@@ -93,8 +93,12 @@ class AppDatabase {
             path TEXT NOT NULL,
             format TEXT NOT NULL,
             tm_zone INTEGER,
-            created_at INTEGER NOT NULL
+            created_at INTEGER NOT NULL,
+            source_path TEXT,
+            visible INTEGER NOT NULL DEFAULT 1,
+            hidden_layers TEXT
           )''');
+        b.execute('CREATE INDEX idx_layers_project ON layers(project_id)');
         b.execute('CREATE INDEX idx_notes_project ON notes(project_id)');
         b.execute('CREATE INDEX idx_photos_project ON photos(project_id)');
         b.execute('CREATE INDEX idx_points_project ON points(project_id)');
@@ -109,6 +113,13 @@ class AppDatabase {
           await db.execute("ALTER TABLE points ADD COLUMN kind TEXT NOT NULL DEFAULT 'nokta'");
           await db.execute('ALTER TABLE points ADD COLUMN note TEXT');
           await db.execute('ALTER TABLE points ADD COLUMN updated_at INTEGER');
+        }
+        if (from < 3) {
+          // Proje çizimleri (DWG/DXF): özgün dosya, görünürlük, gizli katmanlar.
+          await db.execute('ALTER TABLE layers ADD COLUMN source_path TEXT');
+          await db.execute('ALTER TABLE layers ADD COLUMN visible INTEGER NOT NULL DEFAULT 1');
+          await db.execute('ALTER TABLE layers ADD COLUMN hidden_layers TEXT');
+          await db.execute('CREATE INDEX IF NOT EXISTS idx_layers_project ON layers(project_id)');
         }
       },
     );

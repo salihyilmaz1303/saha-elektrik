@@ -48,6 +48,14 @@ android {
         }
     }
 
+    // DWG çevirici (libdwg2dxf.so) çalıştırılabilir dosyadır: kurulumda
+    // kütüphane klasörüne açılması gerekir.
+    packaging {
+        jniLibs {
+            useLegacyPackaging = true
+        }
+    }
+
     buildTypes {
         release {
             signingConfig = if (keyProps.getProperty("storeFile") != null)

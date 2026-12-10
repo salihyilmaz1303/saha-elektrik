@@ -51,6 +51,11 @@ class ProjectRepository {
         await File(ph.path).delete();
       } catch (_) {}
     }
+    // İşin çizim dosyaları (kayıtları veritabanında bağlı silinir).
+    try {
+      final docs = await getApplicationDocumentsDirectory();
+      await Directory(p.join(docs.path, 'drawings', '$id')).delete(recursive: true);
+    } catch (_) {}
     _bump();
   }
 
