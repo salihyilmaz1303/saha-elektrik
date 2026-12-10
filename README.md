@@ -62,6 +62,7 @@ lib/
 
 ### Sabit imza (güncellemelerin veriyi silmeden kurulması için)
 
-GitHub Actions, depoda şu secret'lar varsa APK'yı sabit anahtarla imzalar:
-`ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`,
-`ANDROID_KEY_PASSWORD`. Yoksa debug anahtarı kullanılır.
+GitHub Actions, depoda şu iki secret varsa APK'yı sabit anahtarla imzalar:
+`ANDROID_KEYSTORE_BASE64` (keystore dosyasının base64 hali) ve
+`ANDROID_KEYSTORE_PASSWORD` (keystore ve anahtar parolası, anahtar adı `saha`).
+Yoksa debug anahtarı kullanılır.
