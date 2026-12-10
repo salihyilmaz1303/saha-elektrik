@@ -10,8 +10,7 @@ Future<void> saveResultToProject(BuildContext context, String text) async {
   final projects = await repo.list();
   if (!context.mounted) return;
   if (projects.isEmpty) {
-    ScaffoldMessenger.of(context)
-        .showSnackBar(const SnackBar(content: Text('Önce Projeler sekmesinden bir iş oluşturun.')));
+    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Önce Projeler sekmesinden bir iş oluşturun.')));
     return;
   }
   final chosen = await showModalBottomSheet<Project>(

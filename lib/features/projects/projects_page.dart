@@ -96,10 +96,7 @@ class _ProjectsPageState extends State<ProjectsPage> {
               child: Column(
                 children: [
                   TextField(
-                    decoration: const InputDecoration(
-                      prefixIcon: Icon(Icons.search),
-                      hintText: 'İş adı, kod, yer ara…',
-                    ),
+                    decoration: const InputDecoration(prefixIcon: Icon(Icons.search), hintText: 'İş adı, kod, yer ara…'),
                     onChanged: (v) => setState(() => _query = v),
                   ),
                   const SizedBox(height: 10),
@@ -215,10 +212,7 @@ class _ProjectTile extends StatelessWidget {
           ),
           if (p.code.isNotEmpty || p.location.isNotEmpty) ...[
             const SizedBox(height: 4),
-            Text(
-              [p.code, p.location].where((e) => e.isNotEmpty).join(' · '),
-              style: const TextStyle(color: AppColors.textDim),
-            ),
+            Text([p.code, p.location].where((e) => e.isNotEmpty).join(' · '), style: const TextStyle(color: AppColors.textDim)),
           ],
           const SizedBox(height: 10),
           Row(

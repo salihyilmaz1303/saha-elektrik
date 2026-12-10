@@ -98,8 +98,7 @@ List<Pole> samplePoles() {
       out.add(
         Pole(
           family: f,
-          name:
-              '${f.label.split(' ').first} ${h.toStringAsFixed(1).replaceAll('.', ',')} m / ${F.toStringAsFixed(0)} daN',
+          name: '${f.label.split(' ').first} ${h.toStringAsFixed(1).replaceAll('.', ',')} m / ${F.toStringAsFixed(0)} daN',
           heightM: h,
           nominalForceDaN: F,
           windAreaM2: double.parse((h * 0.09).toStringAsFixed(2)),

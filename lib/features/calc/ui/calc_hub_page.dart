@@ -47,20 +47,8 @@ final _items = <_CalcItem>[
     AppColors.violet,
     () => const CompensationPage(),
   ),
-  _CalcItem(
-    'Topraklama',
-    'Çubuk · şerit · ağ',
-    Icons.vertical_align_bottom_rounded,
-    AppColors.lime,
-    () => const GroundingPage(),
-  ),
-  _CalcItem(
-    'Ohm ve güç',
-    'U · I · R · P · S · Q',
-    Icons.functions_rounded,
-    AppColors.amber,
-    () => const OhmPowerPage(),
-  ),
+  _CalcItem('Topraklama', 'Çubuk · şerit · ağ', Icons.vertical_align_bottom_rounded, AppColors.lime, () => const GroundingPage()),
+  _CalcItem('Ohm ve güç', 'U · I · R · P · S · Q', Icons.functions_rounded, AppColors.amber, () => const OhmPowerPage()),
   _CalcItem('Sehim', 'f = g·a²/8T', Icons.show_chart_rounded, AppColors.cyan, () => const SagPage()),
   _CalcItem(
     'İletken tablosu',
@@ -82,11 +70,7 @@ class CalcHubPage extends StatefulWidget {
 class _CalcHubPageState extends State<CalcHubPage> with SingleTickerProviderStateMixin {
   int? _open;
   final _built = <int, Widget>{};
-  late final AnimationController _anim = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 170),
-    value: 1,
-  );
+  late final AnimationController _anim = AnimationController(vsync: this, duration: const Duration(milliseconds: 170), value: 1);
 
   void _show(int? i) {
     setState(() {

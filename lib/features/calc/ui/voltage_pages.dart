@@ -259,8 +259,7 @@ class _CableSectionPageState extends State<CableSectionPage> {
                 ResultLine('Akım taşımaya göre', s(v.byAmpacity)),
                 ResultLine('Gerilim düşümüne göre', s(v.byDrop)),
                 if (v.selected != null) ResultLine('Seçilen kesitte düşüm', '%${fmt(v.dropPercentAtSelected, 2)}'),
-                if (v.selected != null)
-                  ResultLine('Seçilen kesit akım kapasitesi', fmt(v.ampacityAtSelected, 0), unit: 'A'),
+                if (v.selected != null) ResultLine('Seçilen kesit akım kapasitesi', fmt(v.ampacityAtSelected, 0), unit: 'A'),
               ];
               return ResultPanel(
                 title: 'KESİT SEÇİMİ',

@@ -73,15 +73,9 @@ class Project {
 }
 
 class Note {
-  Note({
-    this.id,
-    required this.projectId,
-    required this.text,
-    this.kind = 'not',
-    DateTime? createdAt,
-    DateTime? updatedAt,
-  }) : createdAt = createdAt ?? DateTime.now(),
-       updatedAt = updatedAt ?? DateTime.now();
+  Note({this.id, required this.projectId, required this.text, this.kind = 'not', DateTime? createdAt, DateTime? updatedAt})
+    : createdAt = createdAt ?? DateTime.now(),
+      updatedAt = updatedAt ?? DateTime.now();
   int? id;
   final int projectId;
   String text;

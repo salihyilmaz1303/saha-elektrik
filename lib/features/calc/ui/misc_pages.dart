@@ -30,9 +30,7 @@ class _GroundingPageState extends State<GroundingPage> {
       final dim = req(_dim, 'Boyut');
       final single = earthResistance(type: _type, rho: rho, dim: dim);
       final n = (opt(_n) ?? 1).round();
-      final dwight = _type == Electrode.cubuk
-          ? rodResistanceDwight(rho: rho, lengthM: dim, diameterMm: opt(_d) ?? 16)
-          : null;
+      final dwight = _type == Electrode.cubuk ? rodResistanceDwight(rho: rho, lengthM: dim, diameterMm: opt(_d) ?? 16) : null;
       final total = parallelElectrodes(single, n);
       final maxR = maxEarthForRcd(iDeltaNmA: opt(_rcd) ?? 300);
       return (single: single, dwight: dwight, total: total, n: n, maxR: maxR);
@@ -67,8 +65,7 @@ class _GroundingPageState extends State<GroundingPage> {
         FieldRow([
           NumField(label: _type.dimLabel, controller: _dim, onChanged: _refresh),
           NumField(label: 'Paralel adet', controller: _n, onChanged: _refresh),
-          if (_type == Electrode.cubuk)
-            NumField(label: 'Çubuk çapı', suffix: 'mm', controller: _d, onChanged: _refresh),
+          if (_type == Electrode.cubuk) NumField(label: 'Çubuk çapı', suffix: 'mm', controller: _d, onChanged: _refresh),
         ]),
         NumField(label: 'Kaçak akım rölesi IΔn', suffix: 'mA', controller: _rcd, onChanged: _refresh),
         const SizedBox(height: 12),
@@ -86,11 +83,7 @@ class _GroundingPageState extends State<GroundingPage> {
                   ResultLine('Tek elektrot (yönetmelik)', fmt(v.single, 2), unit: 'Ω'),
                   if (v.dwight != null) ResultLine('Tek çubuk (Dwight)', fmt(v.dwight, 2), unit: 'Ω'),
                   ResultLine('TT + RCD için izin verilen', fmt(v.maxR, 1), unit: 'Ω'),
-                  ResultLine(
-                    'Durum (50 V / IΔn)',
-                    ok ? 'Uygun' : 'Yetersiz',
-                    color: ok ? AppColors.lime : AppColors.red,
-                  ),
+                  ResultLine('Durum (50 V / IΔn)', ok ? 'Uygun' : 'Yetersiz', color: ok ? AppColors.lime : AppColors.red),
                 ],
                 notes: const [
                   'Çubuk ρ/L, şerit 2ρ/L, levha ρ/4,5a, halka 2ρ/3D, gözlü ρ/2D (D = 1,13√A).',
@@ -181,12 +174,7 @@ class _OhmPowerPageState extends State<OhmPowerPage> {
         ),
         const SizedBox(height: 12),
         FieldRow([
-          NumField(
-            label: _fromP ? 'Aktif güç P' : 'Akım I',
-            suffix: _fromP ? 'kW' : 'A',
-            controller: _pv,
-            onChanged: _refresh,
-          ),
+          NumField(label: _fromP ? 'Aktif güç P' : 'Akım I', suffix: _fromP ? 'kW' : 'A', controller: _pv, onChanged: _refresh),
           NumField(label: 'Gerilim', suffix: 'V', controller: _uv, onChanged: _refresh),
           NumField(label: 'cosφ', controller: _cos, onChanged: _refresh),
         ]),
@@ -233,9 +221,7 @@ class _SagPageState extends State<SagPage> {
 
   @override
   Widget build(BuildContext context) {
-    final r = tryCalc(
-      () => sagM(weightDaNPerM: req(_w, 'Ağırlık'), spanM: req(_a, 'Açıklık'), tensionDaN: req(_t, 'Çekme')),
-    );
+    final r = tryCalc(() => sagM(weightDaNPerM: req(_w, 'Ağırlık'), spanM: req(_a, 'Açıklık'), tensionDaN: req(_t, 'Çekme')));
     return CalcPageFrame(
       title: 'Sehim (basit)',
       subtitle: 'f = g·a² / 8T',

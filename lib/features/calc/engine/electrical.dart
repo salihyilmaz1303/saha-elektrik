@@ -336,8 +336,7 @@ double compensationKvar({required double pKw, required double cos1, required dou
 }
 
 /// Kondansatörün farklı gerilimdeki gücü: Q = Qn·(U/Un)²
-double capacitorAtVoltage({required double qnKvar, required double unV, required double uV}) =>
-    qnKvar * (uV / unV) * (uV / unV);
+double capacitorAtVoltage({required double qnKvar, required double unV, required double uV}) => qnKvar * (uV / unV) * (uV / unV);
 
 class ReactiveRatios {
   const ReactiveRatios({
