@@ -162,7 +162,7 @@ class _CadPainter extends CustomPainter {
       if (s.closed) path.close();
     }
     for (final e in byColor.entries) {
-      cache._paths.add((Color(e.key.$1), e.value, e.key.$2));
+      cache._paths.add((visibleColor(e.key.$1), e.value, e.key.$2));
     }
   }
 
@@ -172,7 +172,7 @@ class _CadPainter extends CustomPainter {
     for (final t in d.texts) {
       if (hidden.contains(t.layer)) continue;
       final hPx = t.height * scale;
-      if (hPx < 6 || hPx > 400) continue;
+      if (hPx < 5 || hPx > 400) continue;
       if (!view.contains(Offset(t.x, t.y))) continue;
       if (++drawn > 600) break;
       final tp = _textCache.putIfAbsent('${t.color}|${t.text}', () {
@@ -180,7 +180,7 @@ class _CadPainter extends CustomPainter {
           text: TextSpan(
             text: t.text,
             style: TextStyle(
-              color: Color(t.color),
+              color: visibleColor(t.color),
               fontSize: 40,
               height: 1.15,
               fontWeight: FontWeight.w500,
@@ -213,6 +213,16 @@ class _CadPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _CadPainter old) => true;
+}
+
+/// Koyu renkleri (ör. gri, lacivert) uydu ve koyu altlık üstünde
+/// seçilebilsin diye açar; tonu korur.
+Color visibleColor(int argb) {
+  final c = Color(argb);
+  final l = c.computeLuminance();
+  if (l >= 0.18) return c;
+  final t = (0.18 - l) / 0.18 * 0.7; // en fazla %70 beyaza karıştır
+  return Color.lerp(c, const Color(0xFFFFFFFF), t)!;
 }
 
 /// Haritaya dokunulan yerdeki şekli bulur: önce çizgiye yakın olan
