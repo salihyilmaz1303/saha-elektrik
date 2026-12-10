@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/ui/format.dart';
 import '../../core/ui/theme.dart';
+import '../../core/update/update_ui.dart';
 import '../../core/ui/widgets.dart';
 import 'models.dart';
 import 'project_detail_page.dart';
@@ -75,6 +76,13 @@ class _ProjectsPageState extends State<ProjectsPage> {
             pinned: true,
             expandedHeight: 120,
             backgroundColor: AppColors.bg,
+            actions: [
+              IconButton(
+                tooltip: 'Sürüm ve güncelleme',
+                icon: const Icon(Icons.info_outline_rounded),
+                onPressed: () => showAboutSheet(context),
+              ),
+            ],
             flexibleSpace: FlexibleSpaceBar(
               titlePadding: const EdgeInsetsDirectional.only(start: 20, bottom: 14),
               title: Column(
