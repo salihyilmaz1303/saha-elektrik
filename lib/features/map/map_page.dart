@@ -191,7 +191,7 @@ class _MapPageState extends State<MapPage> with TickerProviderStateMixin, Widget
     }
     final fit = CameraFit.coordinates(
       coordinates: [for (final p in pts) LatLng(p.lat, p.lon)],
-      padding: const EdgeInsets.fromLTRB(60, 220, 60, 200),
+      padding: const EdgeInsets.fromLTRB(60, 220, 60, 120),
       maxZoom: 19,
     ).fit(_map.camera);
     _animateTo(fit.center, zoom: fit.zoom);
@@ -238,7 +238,7 @@ class _MapPageState extends State<MapPage> with TickerProviderStateMixin, Widget
         SnackBar(
           content: Text('${saved.name} kaydedildi · ${_tmShort(saved.tm)}'),
           behavior: SnackBarBehavior.floating,
-          margin: const EdgeInsets.fromLTRB(16, 0, 16, 150),
+          margin: const EdgeInsets.fromLTRB(16, 0, 16, 80),
         ),
       );
     }
@@ -318,7 +318,7 @@ class _MapPageState extends State<MapPage> with TickerProviderStateMixin, Widget
           // Sağ düğmeler.
           Positioned(
             right: 12,
-            bottom: 160 + pad.bottom,
+            bottom: 92 + pad.bottom,
             child: Column(
               children: [
                 _RoundBtn(icon: Icons.layers_rounded, tooltip: 'Altlık harita', onTap: _pickBase),
@@ -356,7 +356,7 @@ class _MapPageState extends State<MapPage> with TickerProviderStateMixin, Widget
           Positioned(
             left: 0,
             right: 0,
-            bottom: 84 + pad.bottom,
+            bottom: 14 + pad.bottom,
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [

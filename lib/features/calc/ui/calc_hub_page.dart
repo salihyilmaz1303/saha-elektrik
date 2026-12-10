@@ -126,7 +126,7 @@ class _CalcHubPageState extends State<CalcHubPage> with SingleTickerProviderStat
           ),
         ),
         SliverPadding(
-          padding: const EdgeInsets.fromLTRB(16, 4, 16, 110),
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
           sliver: SliverGrid.builder(
             gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
               crossAxisCount: 2,
