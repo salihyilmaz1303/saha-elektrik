@@ -46,3 +46,6 @@ app.*.map.json
 
 # Widget Preview related
 .widget_preview/
+
+# CI'da derlenen DWG çevirici (tool/build_dwg2dxf.sh)
+android/app/src/main/jniLibs/

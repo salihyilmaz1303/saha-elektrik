@@ -111,6 +111,10 @@ abstract class MapOverlay {
 
   /// Katmanın kapsadığı alan (haritayı ona sığdırmak için).
   LatLngBounds? get bounds => null;
+
+  /// Haritaya dokunuşu işler (ör. çizimdeki parsele dokununca bilgi).
+  /// [scale]: o anki dünya → piksel ölçeği. İşlediyse true döner.
+  bool handleTap(BuildContext context, LatLng point, double scale) => false;
 }
 
 class MapOverlays {

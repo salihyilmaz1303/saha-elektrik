@@ -9,9 +9,12 @@ import 'package:latlong2/latlong.dart' hide Path;
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/geo/crs.dart';
+import '../../core/native_bridge.dart';
 import '../../core/ui/app_nav.dart';
 import '../../core/ui/format.dart';
 import '../../core/ui/theme.dart';
+import '../cad/cad_overlay.dart';
+import '../cad/drawing_sheets.dart';
 import '../projects/models.dart';
 import '../projects/project_repository.dart';
 import 'location_service.dart';
@@ -52,8 +55,72 @@ class _MapPageState extends State<MapPage> with TickerProviderStateMixin, Widget
     AppNav.tab.addListener(_onTab);
     _loc.position.addListener(_onPosition);
     ProjectRepository.instance.revision.addListener(_loadProjects);
+    _drawings.fitRequest.addListener(_onFitRequest);
+    _drawings.error.addListener(_onDrawingError);
+    NativeBridge.incomingFile.addListener(_onIncomingFile);
+    NativeBridge.init();
+    _drawings.start();
     _loadProjects();
     _onTab();
+  }
+
+  final _drawings = DrawingController.instance;
+
+  /// WhatsApp / Dosyalar'dan "Birlikte aç" ile gelen DWG/DXF.
+  void _onIncomingFile() {
+    final f = NativeBridge.incomingFile.value;
+    if (f == null) return;
+    NativeBridge.incomingFile.value = null;
+    AppNav.tab.value = AppNav.mapTab;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) importDrawingFlow(context, file: f);
+    });
+  }
+
+  void _onDrawingError() {
+    final e = _drawings.error.value;
+    if (e == null || !mounted) return;
+    _drawings.error.value = null;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(e),
+        behavior: SnackBarBehavior.floating,
+        margin: const EdgeInsets.fromLTRB(16, 0, 16, 150),
+      ),
+    );
+  }
+
+  ({LatLngBounds bounds, bool auto})? _pendingFit;
+
+  void _onFitRequest() {
+    final r = _drawings.fitRequest.value;
+    if (r == null) return;
+    _drawings.fitRequest.value = null;
+    if (!_mapReady) {
+      _pendingFit = r;
+      return;
+    }
+    // Çizim ilk açıldığında: kullanıcı zaten çizim alanındaysa konumda kal.
+    final p = _loc.position.value;
+    if (r.auto && p != null && r.bounds.contains(LatLng(p.latitude, p.longitude))) return;
+    _fitBounds(r.bounds);
+  }
+
+  void _fitBounds(LatLngBounds b) {
+    setState(() => _follow = false);
+    final fit = CameraFit.bounds(
+      bounds: b,
+      padding: const EdgeInsets.fromLTRB(40, 200, 70, 200),
+      maxZoom: 19,
+    ).fit(_map.camera);
+    _animateTo(fit.center, zoom: fit.zoom);
+  }
+
+  void _onMapTap(LatLng ll) {
+    final scale = _map.camera.crs.scale(_map.camera.zoom);
+    for (final o in MapOverlays.items.value.reversed) {
+      if (o.handleTap(context, ll, scale)) return;
+    }
   }
 
   @override
@@ -62,6 +129,9 @@ class _MapPageState extends State<MapPage> with TickerProviderStateMixin, Widget
     AppNav.tab.removeListener(_onTab);
     _loc.position.removeListener(_onPosition);
     ProjectRepository.instance.revision.removeListener(_loadProjects);
+    _drawings.fitRequest.removeListener(_onFitRequest);
+    _drawings.error.removeListener(_onDrawingError);
+    NativeBridge.incomingFile.removeListener(_onIncomingFile);
     _moveAnim?.dispose();
     _loc.stop();
     super.dispose();
@@ -274,8 +344,15 @@ class _MapPageState extends State<MapPage> with TickerProviderStateMixin, Widget
                 keepAlive: true,
                 onMapReady: () {
                   _mapReady = true;
-                  _onPosition();
+                  final f = _pendingFit;
+                  if (f != null) {
+                    _pendingFit = null;
+                    _drawings.fitRequest.value = f;
+                  } else {
+                    _onPosition();
+                  }
                 },
+                onTap: (_, ll) => _onMapTap(ll),
                 onPositionChanged: (cam, gesture) {
                   if (gesture && _follow) setState(() => _follow = false);
                 },
@@ -322,6 +399,21 @@ class _MapPageState extends State<MapPage> with TickerProviderStateMixin, Widget
             child: Column(
               children: [
                 _RoundBtn(icon: Icons.layers_rounded, tooltip: 'Altlık harita', onTap: _pickBase),
+                const SizedBox(height: 10),
+                ValueListenableBuilder<String?>(
+                  valueListenable: _drawings.busy,
+                  builder: (_, busy, _) => _RoundBtn(
+                    tooltip: 'Proje çizimleri (DWG/DXF)',
+                    onTap: () => showDrawingsSheet(context),
+                    child: busy != null
+                        ? const SizedBox(
+                            width: 22,
+                            height: 22,
+                            child: CircularProgressIndicator(strokeWidth: 2.5, color: AppColors.cyan),
+                          )
+                        : const Icon(Icons.architecture_rounded, color: AppColors.text),
+                  ),
+                ),
                 const SizedBox(height: 10),
                 _RoundBtn(icon: Icons.format_list_bulleted_rounded, tooltip: 'Noktalar', onTap: _openList),
                 const SizedBox(height: 10),

@@ -26,6 +26,58 @@
               android:name="io.flutter.embedding.android.NormalTheme"
               android:resource="@style/NormalTheme"
               />
+            <!-- DWG/DXF: WhatsApp, Dosyalar, e-posta "Birlikte aç" / "Paylaş" -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:mimeType="application/acad"/>
+                <data android:mimeType="application/x-acad"/>
+                <data android:mimeType="application/autocad_dwg"/>
+                <data android:mimeType="application/dwg"/>
+                <data android:mimeType="application/x-dwg"/>
+                <data android:mimeType="application/x-autocad"/>
+                <data android:mimeType="image/vnd.dwg"/>
+                <data android:mimeType="image/x-dwg"/>
+                <data android:mimeType="drawing/dwg"/>
+                <data android:mimeType="application/dxf"/>
+                <data android:mimeType="application/x-dxf"/>
+                <data android:mimeType="image/vnd.dxf"/>
+                <data android:mimeType="image/x-dxf"/>
+                <data android:mimeType="drawing/x-dxf"/>
+                <data android:mimeType="application/octet-stream"/>
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <data android:mimeType="application/acad"/>
+                <data android:mimeType="application/x-acad"/>
+                <data android:mimeType="application/autocad_dwg"/>
+                <data android:mimeType="application/dwg"/>
+                <data android:mimeType="application/x-dwg"/>
+                <data android:mimeType="application/x-autocad"/>
+                <data android:mimeType="image/vnd.dwg"/>
+                <data android:mimeType="image/x-dwg"/>
+                <data android:mimeType="drawing/dwg"/>
+                <data android:mimeType="application/dxf"/>
+                <data android:mimeType="application/x-dxf"/>
+                <data android:mimeType="image/vnd.dxf"/>
+                <data android:mimeType="image/x-dxf"/>
+                <data android:mimeType="drawing/x-dxf"/>
+                <data android:mimeType="application/octet-stream"/>
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <data android:scheme="file"/>
+                <data android:scheme="content"/>
+                <data android:host="*"/>
+                <data android:mimeType="*/*"/>
+                <data android:pathPattern=".*\\.dwg"/>
+                <data android:pathPattern=".*\\.DWG"/>
+                <data android:pathPattern=".*\\.dxf"/>
+                <data android:pathPattern=".*\\.DXF"/>
+            </intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>

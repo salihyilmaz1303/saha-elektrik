@@ -7,6 +7,8 @@ import '../../core/ui/app_nav.dart';
 import '../../core/ui/format.dart';
 import '../../core/ui/theme.dart';
 import '../../core/ui/widgets.dart';
+import '../cad/drawing_repository.dart';
+import '../cad/drawing_sheets.dart';
 import 'models.dart';
 import 'project_form_page.dart';
 import 'project_repository.dart';
@@ -21,15 +23,17 @@ class ProjectDetailPage extends StatefulWidget {
 
 class _ProjectDetailPageState extends State<ProjectDetailPage> with SingleTickerProviderStateMixin {
   final repo = ProjectRepository.instance;
-  late final TabController _tabs = TabController(length: 3, vsync: this);
+  late final TabController _tabs = TabController(length: 4, vsync: this);
   Project? _p;
   List<Note> _notes = [];
   List<Photo> _photos = [];
+  List<Drawing> _drawings = [];
 
   @override
   void initState() {
     super.initState();
     repo.revision.addListener(_load);
+    DrawingRepository.instance.revision.addListener(_load);
     _tabs.addListener(() => setState(() {}));
     _load();
   }
@@ -37,6 +41,7 @@ class _ProjectDetailPageState extends State<ProjectDetailPage> with SingleTicker
   @override
   void dispose() {
     repo.revision.removeListener(_load);
+    DrawingRepository.instance.revision.removeListener(_load);
     _tabs.dispose();
     super.dispose();
   }
@@ -45,11 +50,13 @@ class _ProjectDetailPageState extends State<ProjectDetailPage> with SingleTicker
     final p = await repo.get(widget.projectId);
     final n = await repo.listNotes(widget.projectId);
     final ph = await repo.listPhotos(widget.projectId);
+    final dr = await DrawingRepository.instance.list(widget.projectId);
     if (!mounted) return;
     setState(() {
       _p = p;
       _notes = n;
       _photos = ph;
+      _drawings = dr;
     });
   }
 
@@ -158,6 +165,7 @@ class _ProjectDetailPageState extends State<ProjectDetailPage> with SingleTicker
           tabs: [
             Tab(text: 'Notlar (${_notes.length})'),
             Tab(text: 'Fotoğraf (${_photos.length})'),
+            Tab(text: 'Çizim (${_drawings.length})'),
             const Tab(text: 'Bilgi'),
           ],
         ),
@@ -181,9 +189,18 @@ class _ProjectDetailPageState extends State<ProjectDetailPage> with SingleTicker
             ),
           ],
         ),
+        2 => FloatingActionButton.extended(
+          heroTag: 'dwg',
+          onPressed: () => importDrawingFlow(context, projectId: widget.projectId),
+          icon: const Icon(Icons.upload_file_rounded),
+          label: const Text('DWG / DXF'),
+        ),
         _ => null,
       },
-      body: TabBarView(controller: _tabs, children: [_notesView(), _photosView(), _infoView(p)]),
+      body: TabBarView(
+        controller: _tabs,
+        children: [_notesView(), _photosView(), _drawingsView(), _infoView(p)],
+      ),
     );
   }
 
@@ -259,6 +276,26 @@ class _ProjectDetailPageState extends State<ProjectDetailPage> with SingleTicker
           ),
         );
       },
+    );
+  }
+
+  Widget _drawingsView() {
+    if (_drawings.isEmpty) {
+      return const Center(
+        child: Padding(
+          padding: EdgeInsets.all(32),
+          child: Text(
+            'Henüz çizim yok.\nDWG veya DXF projeyi ekleyin; haritada gerçek konumunda görünür. '
+            'WhatsApp veya Dosyalar\'dan "Birlikte aç → Saha Elektrik" ile de gelebilir.',
+            textAlign: TextAlign.center,
+            style: TextStyle(color: AppColors.textDim, height: 1.4),
+          ),
+        ),
+      );
+    }
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(12, 12, 12, 100),
+      children: [for (final d in _drawings) DrawingTile(drawing: d)],
     );
   }
 
