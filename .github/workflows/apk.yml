@@ -40,23 +40,21 @@ jobs:
       - name: Testler
         run: flutter test
 
-      # İsteğe bağlı sabit imza: ANDROID_KEYSTORE_BASE64 secret'ı varsa kullanılır.
-      # Yoksa APK debug anahtarıyla imzalanır (kurulur, ama sonraki sürüm
-      # eskisinin üzerine kurulamayabilir).
+      # Sabit imza: ANDROID_KEYSTORE_BASE64 ve ANDROID_KEYSTORE_PASSWORD
+      # secret'ları varsa kullanılır (anahtar takma adı: saha). Yoksa APK debug
+      # anahtarıyla imzalanır; kurulur ama sonraki sürüm üzerine kurulamayabilir.
       - name: İmza anahtarı
         env:
           KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           if [ -n "$KEYSTORE_B64" ]; then
-            echo "$KEYSTORE_B64" | base64 -d > android/app/release.jks
+            echo "$KEYSTORE_B64" | tr -d ' \r\n' | base64 -d > android/app/release.jks
             {
               echo "storeFile=release.jks"
               echo "storePassword=$KEYSTORE_PASSWORD"
-              echo "keyAlias=$KEY_ALIAS"
-              echo "keyPassword=$KEY_PASSWORD"
+              echo "keyAlias=saha"
+              echo "keyPassword=$KEYSTORE_PASSWORD"
             } > android/key.properties
             echo "Sabit imza anahtarı kullanılıyor."
           else
