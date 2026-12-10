@@ -75,7 +75,9 @@ class _HomeShellState extends State<HomeShell> {
       child: NavigatorPopHandler(
         onPopWithResult: (_) => _navKeys[_index].currentState?.maybePop(),
         child: Scaffold(
-          extendBody: true,
+          // Gövde alt çubuğun arkasına uzanmaz: sayfa düğmeleri, FAB'lar ve
+          // alttan açılan pencereler çubuğun üstünde kalır.
+          extendBody: false,
           body: IndexedStack(
             index: _index,
             children: [for (var i = 0; i < 3; i++) TickerMode(enabled: i == _index, child: _tab(i))],
