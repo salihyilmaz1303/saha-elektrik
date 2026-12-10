@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/ui/app_nav.dart';
 import '../../core/ui/format.dart';
 import '../../core/ui/theme.dart';
 import '../../core/ui/widgets.dart';
@@ -137,6 +138,11 @@ class _ProjectDetailPageState extends State<ProjectDetailPage> with SingleTicker
       appBar: AppBar(
         title: Text(p.name, overflow: TextOverflow.ellipsis),
         actions: [
+          IconButton(
+            tooltip: 'Haritada aç',
+            icon: const Icon(Icons.map_outlined),
+            onPressed: () => AppNav.showProjectOnMap(widget.projectId),
+          ),
           IconButton(
             tooltip: 'Düzenle',
             icon: const Icon(Icons.edit_outlined),

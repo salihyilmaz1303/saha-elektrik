@@ -8,7 +8,7 @@ import '../../features/calc/data/poles.dart';
 /// Tablolar:
 ///  projects, notes, photos — Projeler modülü
 ///  poles                   — düzenlenebilir direk kataloğu
-///  points                  — GPS noktaları (Harita aşaması için hazır)
+///  points                  — GPS / haritadan alınan noktalar
 ///  layers                  — projeye bağlı DXF/DWG katmanları (ileride)
 class AppDatabase {
   AppDatabase._();
@@ -22,7 +22,7 @@ class AppDatabase {
     final dir = await getDatabasesPath();
     _db = await openDatabase(
       p.join(dir, 'saha_elektrik.db'),
-      version: 1,
+      version: 2,
       onConfigure: (db) => db.execute('PRAGMA foreign_keys = ON'),
       onCreate: (db, v) async {
         final b = db.batch();
@@ -80,7 +80,10 @@ class AppDatabase {
             lat REAL NOT NULL, lon REAL NOT NULL,
             alt REAL, accuracy REAL,
             easting REAL, northing REAL, tm_zone INTEGER,
-            created_at INTEGER NOT NULL
+            created_at INTEGER NOT NULL,
+            kind TEXT NOT NULL DEFAULT 'nokta',
+            note TEXT,
+            updated_at INTEGER
           )''');
         b.execute('''
           CREATE TABLE layers(
@@ -99,6 +102,14 @@ class AppDatabase {
           b.insert('poles', pole.toMap());
         }
         await b.commit(noResult: true);
+      },
+      onUpgrade: (db, from, to) async {
+        if (from < 2) {
+          // Harita aşaması: noktaya tür ve açıklama.
+          await db.execute("ALTER TABLE points ADD COLUMN kind TEXT NOT NULL DEFAULT 'nokta'");
+          await db.execute('ALTER TABLE points ADD COLUMN note TEXT');
+          await db.execute('ALTER TABLE points ADD COLUMN updated_at INTEGER');
+        }
       },
     );
   }

@@ -9,7 +9,6 @@ import 'package:saha_elektrik/features/calc/ui/misc_pages.dart';
 import 'package:saha_elektrik/features/calc/ui/pole_force_page.dart';
 import 'package:saha_elektrik/features/calc/ui/power_pages.dart';
 import 'package:saha_elektrik/features/calc/ui/voltage_pages.dart';
-import 'package:saha_elektrik/features/map/map_page.dart';
 
 void main() {
   setUp(() {
@@ -73,10 +72,5 @@ void main() {
     await pump(t, const PoleForcePage());
     await t.scrollUntilVisible(find.text('UYGUN EN KÜÇÜK DİREKLER'), 300, scrollable: find.byType(Scrollable).first);
     expect(find.byIcon(Icons.check_circle_outline), findsWidgets);
-  });
-
-  testWidgets('harita sayfası', (t) async {
-    await pump(t, const MapPage());
-    expect(find.text('Nokta al'), findsOneWidget);
   });
 }

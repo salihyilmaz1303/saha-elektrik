@@ -6,6 +6,8 @@ import 'app.dart';
 import 'core/db/app_database.dart';
 import 'core/ui/widgets.dart';
 import 'features/calc/data/pole_repository.dart';
+import 'features/map/point_repository.dart';
+import 'features/projects/project_repository.dart';
 import 'features/projects/save_to_project.dart';
 
 Future<void> main() async {
@@ -23,6 +25,9 @@ Future<void> main() async {
   // Veritabanı ve direk kataloğu açılışta belleğe alınır.
   await AppDatabase.instance.open();
   await PoleRepository.instance.load();
+  await PointRepository.instance.load();
+  // İş silinince noktaları da silinir (veritabanında bağlı); listeyi tazele.
+  ProjectRepository.instance.revision.addListener(PointRepository.instance.load);
 
   ResultPanel.saveHandler = saveResultToProject;
 
