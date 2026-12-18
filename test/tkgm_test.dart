@@ -1,5 +1,14 @@
+import 'dart:io';
+import 'dart:typed_data';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
+import 'package:saha_elektrik/core/geo/crs.dart';
+import 'package:saha_elektrik/features/cad/cad_geo.dart';
+import 'package:saha_elektrik/features/cad/dxf_parser.dart';
+import 'package:saha_elektrik/features/map/point_export.dart';
+import 'package:saha_elektrik/features/map/point_models.dart';
+import 'package:saha_elektrik/features/export/map_export.dart';
 import 'package:saha_elektrik/features/tkgm/tkgm_parcels.dart';
 
 /// 20 m × 20 m kare parsellerden bir ızgara; ortada 10 m'lik doğu-batı
@@ -33,11 +42,12 @@ TkgmParcel? _fakeParcelAt(LatLng q) {
         ],
       ],
     },
-    'properties': {'mahalleId': 1, 'adaNo': '$j', 'parselNo': '$i'},
+    'properties': {'mahalleId': 1, 'adaNo': '${j + 100}', 'parselNo': '$i'},
   });
 }
 
 void main() {
+  exportTests();
   test('GeoJSON Feature okunur ve geri yazılır', () {
     final f = {
       'type': 'Feature',
@@ -94,8 +104,8 @@ void main() {
     );
     expect(res.error, isNull);
     // Merkezin hem kuzeyindeki hem güneyindeki (yolun öbür yanı) parseller.
-    expect(known.values.any((p) => p.ada == '0' && p.parsel == '0'), isTrue);
-    expect(known.values.any((p) => p.ada == '-1'), isTrue);
+    expect(known.values.any((p) => p.ada == '100' && p.parsel == '0'), isTrue);
+    expect(known.values.any((p) => p.ada == '99'), isTrue);
     expect(known.length, greaterThan(20));
     expect(res.requests - empties, known.length);
 
@@ -123,3 +133,134 @@ void main() {
     expect(res.requests, 3);
   });
 }
+
+void exportTests() {
+  test('parseller ve noktalar TM koordinatlı DXF olarak yazılır ve okunur', () {
+    final parcels = [
+      for (final at in [offsetMeters(_origin, 5, 15), offsetMeters(_origin, 25, 15), offsetMeters(_origin, 5, -15)])
+        _fakeParcelAt(at)!,
+    ];
+    final pts = [GeoPoint(name: 'Direk Ğ1', lat: _origin.latitude, lon: _origin.longitude, alt: 1020)];
+    final res = buildMapDxf(parcels: parcels, points: pts);
+    expect(res.zone, 33);
+    expect(res.summary.parcels, 3);
+    final dxf = res.dxf;
+    final bytes = Uint8List.fromList(encodeCp1254(dxf));
+    final out = Platform.environment['TKGM_DXF_OUT'];
+    if (out != null) File(out).writeAsBytesSync(bytes);
+
+    final d = parseDxfBytes(bytes);
+    final polys = d.shapes.where((s) => s.layer == 'TKGM_PARSEL').toList();
+    expect(polys.length, 3);
+    expect(polys.every((s) => s.closed && s.length == 4), isTrue);
+    // İlk köşe, aynı noktanın ITRF96 3° TM (DOM 33) karşılığı.
+    final c0 = Crs.toTm(parcels.first.rings.first.first.latitude, parcels.first.rings.first.first.longitude, zone: 33);
+    expect(polys.first.pts[0], closeTo(c0.easting, 0.001));
+    expect(polys.first.pts[1], closeTo(c0.northing, 0.001));
+    // 20 m × 20 m parsel.
+    expect((polys.first.pts[2] - polys.first.pts[0]).abs(), closeTo(20, 0.05));
+    final labels = d.texts.where((t) => t.layer == 'TKGM_ADA_PARSEL').map((t) => t.text).toSet();
+    expect(labels, containsAll(['100/0', '100/1', '99/0']));
+    expect(d.texts.any((t) => t.text == 'Direk Ğ1'), isTrue);
+    expect(d.marks.length, 1);
+
+    // Alan süzgeci: yalnızca kuzeydeki iki parsel.
+    final north = buildMapDxf(
+      parcels: parcels,
+      area: areaOf(offsetMeters(_origin, -1, 6), offsetMeters(_origin, 60, 30)),
+    );
+    expect(north.summary.parcels, 2);
+  });
+
+  test('proje çizimi özgün koordinatıyla ve gizli katman hariç yazılır', () {
+    final src = parseDxf(_sampleDrawing);
+    final geo = georeference(src, 33);
+    final hidden = {geo.layers.indexWhere((l) => l.name == 'GIZLI')};
+    final res = buildMapDxf(drawings: [ExportDrawing('örnek', geo, hidden)]);
+    final d = parseDxfBytes(Uint8List.fromList(encodeCp1254(res.dxf)));
+    expect(d.layers.keys, contains('DIREK HATTI'));
+    expect(d.layers.keys, isNot(contains('GIZLI')));
+    final line = d.shapes.singleWhere((s) => s.layer == 'DIREK HATTI');
+    expect(line.pts[0], closeTo(455410.123, 1e-3));
+    expect(line.pts[1], closeTo(4193700.456, 1e-3));
+    expect(line.pts[2], closeTo(455450.0, 1e-3));
+    final t = d.texts.singleWhere((t) => t.text == 'D-12');
+    expect(t.x, closeTo(455412, 0.01));
+    expect(t.y, closeTo(4193702, 0.01));
+    expect(t.height, closeTo(2.5, 0.01));
+  });
+}
+
+const _sampleDrawing = '''0
+SECTION
+2
+TABLES
+0
+TABLE
+2
+LAYER
+0
+LAYER
+2
+DIREK HATTI
+70
+0
+62
+1
+0
+LAYER
+2
+GIZLI
+70
+0
+62
+3
+0
+ENDTAB
+0
+ENDSEC
+0
+SECTION
+2
+ENTITIES
+0
+LINE
+8
+DIREK HATTI
+10
+455410.123
+20
+4193700.456
+11
+455450.0
+21
+4193720.0
+0
+LINE
+8
+GIZLI
+10
+455400
+20
+4193700
+11
+455401
+21
+4193701
+0
+TEXT
+8
+DIREK HATTI
+10
+455412
+20
+4193702
+40
+2.5
+1
+D-12
+0
+ENDSEC
+0
+EOF
+''';
