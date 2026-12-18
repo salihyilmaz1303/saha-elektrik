@@ -193,7 +193,7 @@ class _ProjectDetailPageState extends State<ProjectDetailPage> with SingleTicker
           heroTag: 'dwg',
           onPressed: () => importDrawingFlow(context, projectId: widget.projectId),
           icon: const Icon(Icons.upload_file_rounded),
-          label: const Text('DWG / DXF'),
+          label: const Text('Çizim ekle'),
         ),
         _ => null,
       },
@@ -285,7 +285,7 @@ class _ProjectDetailPageState extends State<ProjectDetailPage> with SingleTicker
         child: Padding(
           padding: EdgeInsets.all(32),
           child: Text(
-            'Henüz çizim yok.\nDWG veya DXF projeyi ekleyin; haritada gerçek konumunda görünür. '
+            'Henüz çizim yok.\nDWG, DXF, NetCAD NCZ çizimi ya da NCN nokta dosyası ekleyin; haritada gerçek konumunda görünür. '
             'WhatsApp veya Dosyalar\'dan "Birlikte aç → Saha Elektrik" ile de gelebilir.',
             textAlign: TextAlign.center,
             style: TextStyle(color: AppColors.textDim, height: 1.4),

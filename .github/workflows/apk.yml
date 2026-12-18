@@ -34,16 +34,19 @@ jobs:
       - name: Bağımlılıklar
         run: flutter pub get
 
-      # DWG → DXF çevirici: GNU LibreDWG, Android arm64 için derlenir ve APK'ya
-      # libdwg2dxf.so olarak girer. Bir kez derlenir, sonra önbellekten gelir.
-      - name: DWG çevirici önbelleği
+      # DWG okuyucu: GNU LibreDWG, Android arm64 için derlenir ve APK'ya
+      # libsahadwg.so (doğrudan okuma) ve libdwg2dxf.so (eski DWG için yedek)
+      # olarak girer. Bir kez derlenir, sonra önbellekten gelir.
+      - name: DWG okuyucu önbelleği
         id: dwgcache
         uses: actions/cache@v4
         with:
-          path: android/app/src/main/jniLibs/arm64-v8a/libdwg2dxf.so
-          key: dwg2dxf-${{ hashFiles('tool/build_dwg2dxf.sh') }}
+          path: |
+            android/app/src/main/jniLibs/arm64-v8a/libdwg2dxf.so
+            android/app/src/main/jniLibs/arm64-v8a/libsahadwg.so
+          key: dwgtools-${{ hashFiles('tool/build_dwg2dxf.sh', 'tool/dwg/sahadwg.c') }}
 
-      - name: DWG çevirici derle (LibreDWG → Android arm64)
+      - name: DWG okuyucu derle (LibreDWG → Android arm64)
         if: steps.dwgcache.outputs.cache-hit != 'true'
         run: tool/build_dwg2dxf.sh
 
@@ -80,7 +83,7 @@ jobs:
       - name: Dosya adı
         run: |
           cp build/app/outputs/flutter-apk/app-release.apk SahaElektrik-${{ github.run_number }}.apk
-          unzip -l SahaElektrik-${{ github.run_number }}.apk | grep libdwg2dxf.so
+          unzip -l SahaElektrik-${{ github.run_number }}.apk | grep -E 'libdwg2dxf.so|libsahadwg.so'
 
       - uses: actions/upload-artifact@v4
         with:

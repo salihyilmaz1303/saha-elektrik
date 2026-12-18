@@ -84,6 +84,12 @@
                 <data android:pathPattern=".*\\.DWG"/>
                 <data android:pathPattern=".*\\.dxf"/>
                 <data android:pathPattern=".*\\.DXF"/>
+                <data android:pathPattern=".*\\.ncz"/>
+                <data android:pathPattern=".*\\.NCZ"/>
+                <data android:pathPattern=".*\\.nca"/>
+                <data android:pathPattern=".*\\.NCA"/>
+                <data android:pathPattern=".*\\.ncn"/>
+                <data android:pathPattern=".*\\.NCN"/>
             </intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>

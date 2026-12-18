@@ -91,7 +91,7 @@ class _MapPageState extends State<MapPage> with TickerProviderStateMixin, Widget
     );
   }
 
-  /// WhatsApp / Dosyalar'dan "Birlikte aç" ile gelen DWG/DXF.
+  /// WhatsApp / Dosyalar'dan "Birlikte aç" ile gelen DWG/DXF/NCZ/NCN.
   void _onIncomingFile() {
     final f = NativeBridge.incomingFile.value;
     if (f == null) return;
@@ -468,7 +468,7 @@ class _MapPageState extends State<MapPage> with TickerProviderStateMixin, Widget
                 ValueListenableBuilder<String?>(
                   valueListenable: _drawings.busy,
                   builder: (_, busy, _) => _RoundBtn(
-                    tooltip: 'Proje çizimleri (DWG/DXF)',
+                    tooltip: 'Proje çizimleri (DWG/DXF/NCZ/NCN)',
                     onTap: () => showDrawingsSheet(context),
                     child: busy != null
                         ? const SizedBox(
