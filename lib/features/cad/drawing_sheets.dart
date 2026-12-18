@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
@@ -22,14 +23,14 @@ import 'drawing_repository.dart';
 const _sheetShape = RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24)));
 
 /// Çizim (DWG/DXF/NCZ/NCN) ekleme akışı: dosya seç → iş seç (yoksa dosya
-/// adıyla yeni iş) → DOM → oku → haritada aç.
-Future<void> importDrawingFlow(BuildContext context, {String? file, int? projectId}) async {
-  final nav = Navigator.of(context);
+/// adıyla yeni iş) → DOM → oku → haritada aç. Eklendiyse true döner.
+/// [zoneHint]: iş DOM'u yoksa önerilecek dilim (ör. hızlı açmada seçilen).
+Future<bool> importDrawingFlow(BuildContext context, {String? file, int? projectId, int? zoneHint}) async {
   final messenger = ScaffoldMessenger.of(context);
   var path = file;
   if (path == null) {
     final res = await FilePicker.pickFiles(type: FileType.any);
-    if (res.isEmpty) return;
+    if (res.isEmpty) return false;
     final f = res.first;
     path = f.path;
     if (path == null) {
@@ -42,24 +43,16 @@ Future<void> importDrawingFlow(BuildContext context, {String? file, int? project
     }
   }
   final ext = p.extension(path).toLowerCase();
-  if (!drawingExtensions.contains(ext)) {
-    if (!context.mounted) return;
-    await _error(
-      context,
-      'Bu dosya açılamaz',
-      'Yalnızca $drawingExtensionsText dosyaları açılabilir.\n(${p.basename(path)})',
-    );
-    return;
-  }
+  if (!context.mounted || !await _checkExt(context, path)) return false;
   final baseName = p.basenameWithoutExtension(path);
 
   // İş seçimi.
   var pid = projectId;
   Project? project;
   if (pid == null) {
-    if (!context.mounted) return;
+    if (!context.mounted) return false;
     final projects = await ProjectRepository.instance.list();
-    if (!context.mounted) return;
+    if (!context.mounted) return false;
     final choice = await showModalBottomSheet<int>(
       context: context,
       backgroundColor: AppColors.surface,
@@ -69,7 +62,7 @@ Future<void> importDrawingFlow(BuildContext context, {String? file, int? project
       shape: _sheetShape,
       builder: (ctx) => _ProjectChooser(fileName: p.basename(path!), projects: projects),
     );
-    if (choice == null) return;
+    if (choice == null) return false;
     if (choice > 0) {
       pid = choice;
       project = projects.where((e) => e.id == choice).firstOrNull;
@@ -82,10 +75,10 @@ Future<void> importDrawingFlow(BuildContext context, {String? file, int? project
   var zone = project?.tmZone;
   if (zone == null) {
     final gps = LocationService.instance.position.value;
-    final suggestion = gps == null ? 33 : Crs.autoZone(gps.longitude);
-    if (!context.mounted) return;
+    final suggestion = zoneHint ?? (gps == null ? 33 : Crs.autoZone(gps.longitude));
+    if (!context.mounted) return false;
     zone = await showZonePicker(context, initial: suggestion);
-    if (zone == null) return;
+    if (zone == null) return false;
   }
 
   if (pid == null) {
@@ -95,9 +88,95 @@ Future<void> importDrawingFlow(BuildContext context, {String? file, int? project
     await ProjectRepository.instance.save(project);
   }
 
+  if (!context.mounted) return false;
+  try {
+    final watch = Stopwatch()..start();
+    final (d, geo) = await withProgress(
+      context,
+      '${ext.substring(1).toUpperCase()} okunuyor',
+      () => DrawingRepository.instance.import(projectId: pid!, sourceFile: path!, zone: zone!),
+    );
+    AppNav.showProjectOnMap(pid);
+    DrawingController.instance.fitRequest.value = (
+      bounds: LatLngBounds(LatLng(geo.south, geo.west), LatLng(geo.north, geo.east)),
+      auto: true,
+    );
+    messenger.showSnackBar(_resultSnack(d.name, geo, watch));
+    return true;
+  } catch (e) {
+    if (context.mounted) await _error(context, 'Çizim eklenemedi', '$e');
+    return false;
+  }
+}
+
+/// Dosyayı işe bağlamadan haritada açar (WhatsApp / Dosyalar → "Birlikte
+/// aç"). Haritanın üstündeki çubuktan istenirse bir işe kaydedilir.
+Future<void> openDrawingQuick(BuildContext context, String path, {int? zone}) async {
+  if (!await _checkExt(context, path)) return;
   if (!context.mounted) return;
-  showDialog<void>(
-    context: context,
+  final messenger = ScaffoldMessenger.of(context);
+  // DOM: haritadaki işin dilimi, yoksa GPS'in dilimi, o da yoksa 33.
+  final active = AppNav.mapProject.value;
+  final project = active == null ? null : await ProjectRepository.instance.get(active);
+  final gps = LocationService.instance.position.value;
+  final z = zone ?? project?.tmZone ?? (gps == null ? 33 : Crs.autoZone(gps.longitude));
+  if (!context.mounted) return;
+  try {
+    final watch = Stopwatch()..start();
+    final ext = p.extension(path).toLowerCase();
+    final (d, geo) = await withProgress(
+      context,
+      '${ext.substring(1).toUpperCase()} okunuyor',
+      () => DrawingRepository.instance.readQuick(path, z),
+    );
+    AppNav.tab.value = AppNav.mapTab;
+    DrawingController.instance.showQuick(d, geo);
+    messenger.showSnackBar(_resultSnack(d.name, geo, watch));
+  } catch (e) {
+    if (context.mounted) await _error(context, 'Çizim açılamadı', '$e');
+  }
+}
+
+SnackBar _resultSnack(String name, GeoDrawing geo, Stopwatch watch) {
+  final eq = geo.marks.length;
+  final secs = (watch.elapsedMilliseconds / 1000).toStringAsFixed(1).replaceAll('.', ',');
+  return SnackBar(
+    behavior: SnackBarBehavior.floating,
+    margin: const EdgeInsets.fromLTRB(16, 0, 16, 150),
+    content: Text(
+      '$name: ${geo.shapes.length} çizgi, ${geo.texts.length} yazı, ${geo.layers.length} katman'
+      '${eq > 0 ? ', $eq direk/trafo vb.' : ''} ($secs sn)',
+    ),
+  );
+}
+
+Future<bool> _checkExt(BuildContext context, String path) async {
+  final ext = p.extension(path).toLowerCase();
+  if (drawingExtensions.contains(ext)) return true;
+  if (context.mounted) {
+    await _error(
+      context,
+      'Bu dosya açılamaz',
+      'Yalnızca $drawingExtensionsText dosyaları açılabilir.\n(${p.basename(path)})',
+    );
+  }
+  return false;
+}
+
+/// [job] sürerken geçen süreyi gösteren bir bekleme penceresi açar.
+///
+/// Pencere kök gezginde açılır ve kapatırken tam o rota kaldırılır. (Önceden
+/// sekmenin gezgini kapatılıyordu: pencere ekranda kalıyor, "okunuyor"da
+/// takılı görünüyordu.)
+Future<T> withProgress<T>(BuildContext context, String label, Future<T> Function() job) async {
+  final rootNav = Navigator.of(context, rootNavigator: true);
+  final status = ValueNotifier('$label…');
+  final watch = Stopwatch()..start();
+  final ticker = Timer.periodic(const Duration(seconds: 1), (_) {
+    status.value = '$label… ${watch.elapsed.inSeconds} sn';
+  });
+  final route = DialogRoute<void>(
+    context: rootNav.context,
     barrierDismissible: false,
     builder: (_) => PopScope(
       canPop: false,
@@ -106,34 +185,84 @@ Future<void> importDrawingFlow(BuildContext context, {String? file, int? project
           children: [
             const SizedBox(width: 28, height: 28, child: CircularProgressIndicator(strokeWidth: 3)),
             const SizedBox(width: 18),
-            Expanded(child: Text('${ext.substring(1).toUpperCase()} okunuyor…')),
+            Expanded(
+              child: ValueListenableBuilder<String>(valueListenable: status, builder: (_, s, _) => Text(s)),
+            ),
           ],
         ),
       ),
     ),
   );
+  rootNav.push(route);
   try {
-    final (d, geo) = await DrawingRepository.instance.import(projectId: pid, sourceFile: path, zone: zone);
-    nav.pop();
-    AppNav.showProjectOnMap(pid);
-    DrawingController.instance.fitRequest.value = (
-      bounds: LatLngBounds(LatLng(geo.south, geo.west), LatLng(geo.north, geo.east)),
-      auto: true,
+    return await job();
+  } finally {
+    ticker.cancel();
+    if (route.isActive) rootNav.removeRoute(route);
+  }
+}
+
+/// İşe kaydedilmemiş (hızlı açılmış) çizim için haritanın üstündeki çubuk:
+/// ad, DOM, Kaydet, Kapat.
+class QuickDrawingBar extends StatelessWidget {
+  const QuickDrawingBar({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final c = DrawingController.instance;
+    return ValueListenableBuilder<QuickDrawing?>(
+      valueListenable: c.quick,
+      builder: (context, q, _) {
+        if (q == null) return const SizedBox.shrink();
+        return Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: Material(
+            color: AppColors.surface.withValues(alpha: 0.94),
+            borderRadius: BorderRadius.circular(16),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(14, 6, 6, 6),
+              child: Row(
+                children: [
+                  const Icon(Icons.architecture_rounded, color: AppColors.cyan, size: 20),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          q.drawing.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                        const Text('Kaydedilmedi', style: TextStyle(fontSize: 11.5, color: AppColors.textDim)),
+                      ],
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: () async {
+                      final z = await showZonePicker(context, initial: q.drawing.zone);
+                      if (z == null || z == q.drawing.zone || !context.mounted) return;
+                      await openDrawingQuick(context, q.drawing.sourcePath!, zone: z);
+                    },
+                    child: Text('DOM ${q.drawing.zone}'),
+                  ),
+                  FilledButton(
+                    onPressed: () async {
+                      final ok = await importDrawingFlow(context, file: q.drawing.sourcePath, zoneHint: q.drawing.zone);
+                      if (ok && c.quick.value == q) c.closeQuick();
+                    },
+                    child: const Text('Kaydet'),
+                  ),
+                  IconButton(tooltip: 'Kapat', onPressed: c.closeQuick, icon: const Icon(Icons.close_rounded)),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
     );
-    final eq = geo.marks.length;
-    messenger.showSnackBar(
-      SnackBar(
-        behavior: SnackBarBehavior.floating,
-        margin: const EdgeInsets.fromLTRB(16, 0, 16, 150),
-        content: Text(
-          '${d.name}: ${geo.shapes.length} çizgi, ${geo.texts.length} yazı, ${geo.layers.length} katman'
-          '${eq > 0 ? ', $eq direk/trafo vb.' : ''}',
-        ),
-      ),
-    );
-  } catch (e) {
-    nav.pop();
-    if (context.mounted) await _error(context, 'Çizim eklenemedi', '$e');
   }
 }
 

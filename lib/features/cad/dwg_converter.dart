@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:path/path.dart' as p;
@@ -37,14 +38,9 @@ class DwgConverter {
     if (direct != null) {
       final out = '$base.sdw';
       try {
-        final r = await Process.run(
-          direct,
-          [dwg, out],
-          stdoutEncoding: null,
-          stderrEncoding: null,
-        ).timeout(const Duration(minutes: 2));
+        final code = await _run(direct, [dwg, out], const Duration(seconds: 60));
         final f = File(out);
-        if (r.exitCode == 0 && await f.exists() && await f.length() > 16) return out;
+        if (code == 0 && await f.exists() && await f.length() > 16) return out;
         if (await f.exists()) await f.delete();
       } catch (_) {
         // Yedek çeviriciyle devam.
@@ -60,19 +56,38 @@ class DwgConverter {
     if (tool == null) {
       throw ImportException('DWG okuyucu bu sürümde yok. Dosyayı CAD programında DXF olarak kaydedip ekleyin.');
     }
-    final ProcessResult r;
+    final int code;
+    final err = StringBuffer();
     try {
-      r = await Process.run(tool, ['-y', '-o', dxf, dwg]).timeout(const Duration(minutes: 3));
+      code = await _run(tool, ['-y', '-o', dxf, dwg], const Duration(minutes: 3), stderr: err);
     } catch (e) {
       throw ImportException('DWG çevrilemedi: $e');
     }
     final out = File(dxf);
     if (!await out.exists() || await out.length() < 100) {
-      final err = '${r.stderr}'.split('\n').where((l) => l.isNotEmpty && !l.startsWith('Warning')).take(3).join(' ');
+      final msg = '$err'.split('\n').where((l) => l.isNotEmpty && !l.startsWith('Warning')).take(3).join(' ');
       throw ImportException(
-        'DWG okunamadı (çıkış kodu ${r.exitCode}). ${err.isEmpty ? '' : '$err. '}'
+        'DWG okunamadı (çıkış kodu $code). ${msg.isEmpty ? '' : '$msg. '}'
         'Dosya bozuk ya da çok yeni bir DWG sürümü olabilir; CAD programında DXF olarak kaydedip ekleyin.',
       );
+    }
+  }
+
+  /// Aracı çalıştırır; süre aşılırsa süreci öldürür (takılı kalmasın).
+  static Future<int> _run(String exe, List<String> args, Duration limit, {StringBuffer? stderr}) async {
+    final proc = await Process.start(exe, args);
+    // Çıktılar okunmazsa boru dolup süreç bekleyebilir: hep boşalt.
+    proc.stdout.drain<void>();
+    final errDone = proc.stderr.listen((b) {
+      if (stderr != null && stderr.length < 20000) stderr.write(String.fromCharCodes(b));
+    }).asFuture<void>();
+    try {
+      final code = await proc.exitCode.timeout(limit);
+      await errDone.timeout(const Duration(seconds: 2), onTimeout: () {});
+      return code;
+    } on TimeoutException {
+      proc.kill(ProcessSignal.sigkill);
+      throw ImportException('DWG okuma ${limit.inSeconds} sn içinde bitmedi.');
     }
   }
 }

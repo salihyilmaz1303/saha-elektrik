@@ -66,6 +66,14 @@ class DrawingOverlay extends MapOverlay {
   }
 }
 
+/// İşe kaydedilmemiş çizim ([Drawing.id] = [QuickDrawing.quickId]).
+class QuickDrawing {
+  QuickDrawing(this.drawing, this.geo);
+  static const quickId = -1;
+  final Drawing drawing;
+  final GeoDrawing geo;
+}
+
 /// Etkin işin çizimlerini yükler ve haritaya koyar.
 class DrawingController {
   DrawingController._() {
@@ -82,6 +90,25 @@ class DrawingController {
 
   /// Etkin işin çizimleri.
   final ValueNotifier<List<Drawing>> drawings = ValueNotifier(const []);
+
+  /// İşe bağlanmadan açılmış (henüz kaydedilmemiş) çizim.
+  final ValueNotifier<QuickDrawing?> quick = ValueNotifier(null);
+
+  /// Çizimi işe kaydetmeden haritada gösterir (öncekinin yerine).
+  void showQuick(Drawing d, GeoDrawing geo) {
+    closeQuick();
+    final o = DrawingOverlay(d, geo);
+    quick.value = QuickDrawing(d, geo);
+    MapOverlays.add(o);
+    fitRequest.value = (bounds: o.bounds, auto: true);
+  }
+
+  void closeQuick() {
+    final q = quick.value;
+    if (q == null) return;
+    MapOverlays.remove('cad-${q.drawing.id}');
+    quick.value = null;
+  }
 
   /// Seçili şekil: (çizim id, şekil sırası).
   final ValueNotifier<(int, int)?> selection = ValueNotifier(null);
