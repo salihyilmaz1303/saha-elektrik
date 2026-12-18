@@ -17,6 +17,8 @@ import '../cad/cad_overlay.dart';
 import '../cad/drawing_sheets.dart';
 import '../projects/models.dart';
 import '../projects/project_repository.dart';
+import '../tkgm/tkgm_overlay.dart';
+import '../tkgm/tkgm_parcels.dart';
 import 'location_service.dart';
 import 'map_layers.dart';
 import 'point_models.dart';
@@ -60,11 +62,33 @@ class _MapPageState extends State<MapPage> with TickerProviderStateMixin, Widget
     NativeBridge.incomingFile.addListener(_onIncomingFile);
     NativeBridge.init();
     _drawings.start();
+    _tkgm.error.addListener(_onTkgmError);
+    TkgmOverlay.bind();
+    _tkgm.init().then((_) => _onPosition());
     _loadProjects();
     _onTab();
   }
 
   final _drawings = DrawingController.instance;
+  final _tkgm = TkgmController.instance;
+
+  void _onTkgmError() {
+    final e = _tkgm.error.value;
+    if (e == null) return;
+    _tkgm.error.value = null;
+    if (!mounted || !_visible) return;
+    _snack(e);
+  }
+
+  void _snack(String text) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(text),
+        behavior: SnackBarBehavior.floating,
+        margin: const EdgeInsets.fromLTRB(16, 0, 16, 150),
+      ),
+    );
+  }
 
   /// WhatsApp / Dosyalar'dan "Birlikte aç" ile gelen DWG/DXF.
   void _onIncomingFile() {
@@ -131,6 +155,7 @@ class _MapPageState extends State<MapPage> with TickerProviderStateMixin, Widget
     ProjectRepository.instance.revision.removeListener(_loadProjects);
     _drawings.fitRequest.removeListener(_onFitRequest);
     _drawings.error.removeListener(_onDrawingError);
+    _tkgm.error.removeListener(_onTkgmError);
     NativeBridge.incomingFile.removeListener(_onIncomingFile);
     _moveAnim?.dispose();
     _loc.stop();
@@ -163,6 +188,7 @@ class _MapPageState extends State<MapPage> with TickerProviderStateMixin, Widget
     final p = _loc.position.value;
     if (p == null || !_mapReady) return;
     final ll = LatLng(p.latitude, p.longitude);
+    if (_visible) _tkgm.update(ll);
     if (_firstFix) {
       _firstFix = false;
       _animateTo(ll, zoom: math.max(_map.camera.zoom, 17));
@@ -267,6 +293,13 @@ class _MapPageState extends State<MapPage> with TickerProviderStateMixin, Widget
     _animateTo(fit.center, zoom: fit.zoom);
   }
 
+  /// GPS konumu; yoksa haritanın ortası.
+  LatLng? get _here {
+    final p = _loc.position.value;
+    if (p != null) return LatLng(p.latitude, p.longitude);
+    return _mapReady ? _map.camera.center : null;
+  }
+
   Future<void> _pickBase() async {
     final b = await showModalBottomSheet<BaseMap>(
       context: context,
@@ -291,6 +324,24 @@ class _MapPageState extends State<MapPage> with TickerProviderStateMixin, Widget
                   for (final m in BaseMap.values)
                     _BaseTile(map: m, selected: m == _base, onTap: () => Navigator.pop(ctx, m)),
                 ],
+              ),
+              const SizedBox(height: 18),
+              const Text('Katmanlar', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+              const SizedBox(height: 6),
+              ValueListenableBuilder<bool>(
+                valueListenable: _tkgm.enabled,
+                builder: (_, on, _) => SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  secondary: const Icon(Icons.grid_on_rounded, color: Color(0xFFFFD54F)),
+                  title: const Text('TKGM parselleri'),
+                  subtitle: const Text(
+                    'Çevremdeki (~150 m) kadastro parsellerini gösterir. İnternet ister; '
+                    'bir kez gelen parseller telefonda saklanır.',
+                    style: TextStyle(fontSize: 12, color: AppColors.textDim),
+                  ),
+                  value: on,
+                  onChanged: (v) => _tkgm.setEnabled(v, at: _here),
+                ),
               ),
             ],
           ),
@@ -398,7 +449,20 @@ class _MapPageState extends State<MapPage> with TickerProviderStateMixin, Widget
             bottom: 92 + pad.bottom,
             child: Column(
               children: [
-                _RoundBtn(icon: Icons.layers_rounded, tooltip: 'Altlık harita', onTap: _pickBase),
+                ValueListenableBuilder<String?>(
+                  valueListenable: _tkgm.status,
+                  builder: (_, busy, _) => _RoundBtn(
+                    tooltip: busy ?? 'Altlık harita ve katmanlar',
+                    onTap: _pickBase,
+                    child: busy != null
+                        ? const SizedBox(
+                            width: 22,
+                            height: 22,
+                            child: CircularProgressIndicator(strokeWidth: 2.5, color: Color(0xFFFFD54F)),
+                          )
+                        : const Icon(Icons.layers_rounded, color: AppColors.text),
+                  ),
+                ),
                 const SizedBox(height: 10),
                 ValueListenableBuilder<String?>(
                   valueListenable: _drawings.busy,
