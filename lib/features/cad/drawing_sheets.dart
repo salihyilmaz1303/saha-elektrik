@@ -21,8 +21,8 @@ import 'drawing_repository.dart';
 
 const _sheetShape = RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24)));
 
-/// DWG/DXF ekleme akışı: dosya seç → iş seç (yoksa dosya adıyla yeni iş) →
-/// DOM → çevir/oku → haritada aç.
+/// Çizim (DWG/DXF/NCZ/NCN) ekleme akışı: dosya seç → iş seç (yoksa dosya
+/// adıyla yeni iş) → DOM → oku → haritada aç.
 Future<void> importDrawingFlow(BuildContext context, {String? file, int? projectId}) async {
   final nav = Navigator.of(context);
   final messenger = ScaffoldMessenger.of(context);
@@ -42,9 +42,13 @@ Future<void> importDrawingFlow(BuildContext context, {String? file, int? project
     }
   }
   final ext = p.extension(path).toLowerCase();
-  if (ext != '.dwg' && ext != '.dxf') {
+  if (!drawingExtensions.contains(ext)) {
     if (!context.mounted) return;
-    await _error(context, 'Bu dosya açılamaz', 'Yalnızca .dwg ve .dxf dosyaları açılabilir.\n(${p.basename(path)})');
+    await _error(
+      context,
+      'Bu dosya açılamaz',
+      'Yalnızca $drawingExtensionsText dosyaları açılabilir.\n(${p.basename(path)})',
+    );
     return;
   }
   final baseName = p.basenameWithoutExtension(path);
@@ -102,7 +106,7 @@ Future<void> importDrawingFlow(BuildContext context, {String? file, int? project
           children: [
             const SizedBox(width: 28, height: 28, child: CircularProgressIndicator(strokeWidth: 3)),
             const SizedBox(width: 18),
-            Expanded(child: Text(ext == '.dwg' ? 'DWG çevriliyor ve okunuyor…' : 'DXF okunuyor…')),
+            Expanded(child: Text('${ext.substring(1).toUpperCase()} okunuyor…')),
           ],
         ),
       ),
@@ -259,8 +263,8 @@ class _DrawingsSheet extends StatelessWidget {
             const SizedBox(height: 4),
             Text(
               pid == null
-                  ? 'Haritada iş seçili değil. DWG/DXF eklerken işi seçer ya da dosya adıyla yeni iş açarsınız.'
-                  : 'DWG/DXF çizimleri ITRF96 koordinatıyla haritaya oturur.',
+                  ? 'Haritada iş seçili değil. Çizim eklerken işi seçer ya da dosya adıyla yeni iş açarsınız.'
+                  : 'DWG, DXF, NCZ ve NCN dosyaları ITRF96 koordinatıyla haritaya oturur.',
               style: const TextStyle(color: AppColors.textDim, fontSize: 13),
             ),
             const SizedBox(height: 8),

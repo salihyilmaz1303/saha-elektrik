@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
-# GNU LibreDWG dwg2dxf aracını Android arm64 için derler ve APK'ya
-# girecek yere (jniLibs/arm64-v8a/libdwg2dxf.so) koyar.
+# GNU LibreDWG ile iki aracı Android arm64 için derler ve APK'ya girecek
+# yere (jniLibs/arm64-v8a/) koyar:
+#   libsahadwg.so  DWG'yi doğrudan okur (tool/dwg/sahadwg.c), asıl yol
+#   libdwg2dxf.so  DWG → DXF çevirici, eski (R12 ve öncesi) DWG'ler için yedek
 # CI'da çalışır (.github/workflows/apk.yml); sonuç önbelleğe alınır.
 set -euo pipefail
 
@@ -18,6 +20,16 @@ fi
 rm -rf "$WORK"
 git clone --quiet --depth 1 --branch "$VER" https://github.com/LibreDWG/libredwg "$WORK/src"
 
+# Doğrudan okuyucuyu LibreDWG ağacına ekle.
+cp "$ROOT/tool/dwg/sahadwg.c" "$WORK/src/programs/sahadwg.c"
+cat >> "$WORK/src/CMakeLists.txt" <<'CMAKE'
+
+# Saha Elektrik: doğrudan DWG okuyucu
+add_executable(sahadwg programs/sahadwg.c)
+target_include_directories(sahadwg PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src ${CMAKE_CURRENT_BINARY_DIR}/src)
+target_link_libraries(sahadwg ${redwg} m)
+CMAKE
+
 cmake -S "$WORK/src" -B "$WORK/build" \
   -DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake" \
   -DANDROID_ABI=arm64-v8a \
@@ -28,10 +40,12 @@ cmake -S "$WORK/src" -B "$WORK/build" \
   -DENABLE_LTO=OFF \
   -DLIBREDWG_DISABLE_JSON=ON
 
-cmake --build "$WORK/build" --target dwg2dxf -j "$(nproc)"
+cmake --build "$WORK/build" --target dwg2dxf sahadwg -j "$(nproc)"
 
 mkdir -p "$OUT"
-"$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip" -o "$OUT/libdwg2dxf.so" "$WORK/build/dwg2dxf"
-chmod 755 "$OUT/libdwg2dxf.so"
-file "$OUT/libdwg2dxf.so" || true
+STRIP="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip"
+"$STRIP" -o "$OUT/libdwg2dxf.so" "$WORK/build/dwg2dxf"
+"$STRIP" -o "$OUT/libsahadwg.so" "$WORK/build/sahadwg"
+chmod 755 "$OUT/libdwg2dxf.so" "$OUT/libsahadwg.so"
+file "$OUT/libdwg2dxf.so" "$OUT/libsahadwg.so" || true
 ls -la "$OUT"

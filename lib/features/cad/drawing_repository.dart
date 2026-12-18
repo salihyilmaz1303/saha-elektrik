@@ -11,8 +11,10 @@ import '../../core/db/app_database.dart';
 import 'cad_geo.dart';
 import 'dwg_converter.dart';
 import 'dxf_parser.dart';
+import 'ncn_parser.dart';
+import 'ncz_parser.dart';
 
-/// İşe bağlı proje çizimi (DWG/DXF). Tablo: layers.
+/// İşe bağlı proje çizimi (DWG/DXF/NCZ/NCN). Tablo: layers.
 class Drawing {
   Drawing({
     this.id,
@@ -32,13 +34,14 @@ class Drawing {
   final int projectId;
   String name;
 
-  /// Okunan DXF (DWG ise çevrilmiş hali).
+  /// Okunan dosya: DXF/NCZ/NCN'de kendisi, DWG'de doğrudan okuyucunun
+  /// çıktısı (.sdw) ya da eski DWG'lerde çevrilmiş DXF.
   final String path;
 
   /// Kullanıcının yüklediği özgün dosya.
   final String? sourcePath;
 
-  /// 'dwg' veya 'dxf'.
+  /// 'dwg', 'dxf', 'ncz', 'nca' veya 'ncn'.
   final String format;
 
   /// ITRF96 3° dilim orta meridyeni.
@@ -123,7 +126,7 @@ class DrawingRepository {
     revision.value++;
   }
 
-  /// Dosyayı uygulama klasörüne alır, DWG ise DXF'e çevirir ve okuyup
+  /// Dosyayı uygulama klasörüne alır, DWG ise doğrudan okur ve okuyup
   /// doğrular. [zone] null ise çizimin konumuna göre seçilir.
   Future<(Drawing, GeoDrawing)> import({
     required int projectId,
@@ -133,8 +136,8 @@ class DrawingRepository {
   }) async {
     final base = p.basename(sourceFile);
     final ext = p.extension(base).toLowerCase();
-    if (ext != '.dwg' && ext != '.dxf') {
-      throw ImportException('Yalnızca .dwg ve .dxf dosyaları açılabilir (seçilen: $base).');
+    if (!drawingExtensions.contains(ext)) {
+      throw ImportException('Yalnızca $drawingExtensionsText dosyaları açılabilir (seçilen: $base).');
     }
     final docs = await getApplicationDocumentsDirectory();
     final dir = Directory(p.join(docs.path, 'drawings', '$projectId'));
@@ -146,9 +149,8 @@ class DrawingRepository {
 
     var dxf = src;
     if (ext == '.dwg') {
-      dxf = p.setExtension(src, '.dxf');
       try {
-        await DwgConverter.convert(src, dxf);
+        dxf = await DwgConverter.read(src, p.withoutExtension(src));
       } catch (e) {
         try {
           await File(src).delete();
@@ -198,19 +200,38 @@ class DrawingRepository {
     final hit = _cache[key];
     if (hit != null) return hit;
     final bytes = await File(path).readAsBytes();
-    final geo = await Isolate.run(() => _parse(bytes, zone));
+    final ext = p.extension(path).toLowerCase();
+    final geo = await Isolate.run(() => _parse(bytes, zone, ext));
     _cache[key] = geo;
     return geo;
   }
 
   /// Dosyanın konumuna bakmadan, sadece okuyup türünü söyler (DOM önerisi için).
-  static Future<CadDrawing> peek(String dxfPath) async {
-    final bytes = await File(dxfPath).readAsBytes();
-    return Isolate.run(() => parseDxfBytes(bytes));
+  static Future<CadDrawing> peek(String path) async {
+    final bytes = await File(path).readAsBytes();
+    final ext = p.extension(path).toLowerCase();
+    return Isolate.run(() => readCadBytes(bytes, ext));
   }
 }
 
-GeoDrawing _parse(Uint8List bytes, int zone) {
-  final d = parseDxfBytes(bytes);
+/// Eklenebilen çizim dosyaları.
+const drawingExtensions = {'.dwg', '.dxf', '.ncz', '.nca', '.ncn'};
+const drawingExtensionsText = '.dwg, .dxf, .ncz ve .ncn';
+
+/// Dosyayı türüne göre okur (DWG doğrudan okuyucu çıktısı DXF yolundan).
+CadDrawing readCadBytes(Uint8List bytes, String ext) {
+  switch (ext) {
+    case '.ncz' || '.nca':
+      return parseNcz(bytes);
+    case '.ncn':
+      // Bazı NetCAD sürümleri .ncn'i de ikili çizim olarak yazar.
+      if (!looksLikePointText(bytes) && looksLikeNcz(bytes)) return parseNcz(bytes);
+      return parseNcn(bytes);
+  }
+  return parseDxfBytes(bytes);
+}
+
+GeoDrawing _parse(Uint8List bytes, int zone, String ext) {
+  final d = readCadBytes(bytes, ext);
   return georeference(d, zone);
 }

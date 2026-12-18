@@ -113,6 +113,7 @@ class DxfException implements Exception {
 /// Bayt dizisinden DXF okur. Kod sayfası: R2007+ UTF-8, öncesi
 /// $DWGCODEPAGE (Türkçe çizimlerde ANSI_1254).
 CadDrawing parseDxfBytes(Uint8List bytes) {
+  if (isSahaDwgStream(bytes)) return parseSahaDwgStream(bytes);
   if (bytes.length > 22 && ascii.decode(bytes.sublist(0, 18), allowInvalid: true) == 'AutoCAD Binary DXF') {
     throw DxfException('İkili (binary) DXF desteklenmiyor. CAD programında ASCII DXF olarak kaydedin.');
   }
@@ -179,12 +180,102 @@ const _cp1254 = <int>[
   0x9D,
   0x9E,
   0x0178,
-  0xA0, 0xA1, 0xA2, 0xA3, 0xA4, 0xA5, 0xA6, 0xA7, 0xA8, 0xA9, 0xAA, 0xAB, 0xAC, 0xAD, 0xAE, 0xAF,
-  0xB0, 0xB1, 0xB2, 0xB3, 0xB4, 0xB5, 0xB6, 0xB7, 0xB8, 0xB9, 0xBA, 0xBB, 0xBC, 0xBD, 0xBE, 0xBF,
-  0xC0, 0xC1, 0xC2, 0xC3, 0xC4, 0xC5, 0xC6, 0xC7, 0xC8, 0xC9, 0xCA, 0xCB, 0xCC, 0xCD, 0xCE, 0xCF,
-  0x011E, 0xD1, 0xD2, 0xD3, 0xD4, 0xD5, 0xD6, 0xD7, 0xD8, 0xD9, 0xDA, 0xDB, 0xDC, 0x0130, 0x015E, 0xDF,
-  0xE0, 0xE1, 0xE2, 0xE3, 0xE4, 0xE5, 0xE6, 0xE7, 0xE8, 0xE9, 0xEA, 0xEB, 0xEC, 0xED, 0xEE, 0xEF,
-  0x011F, 0xF1, 0xF2, 0xF3, 0xF4, 0xF5, 0xF6, 0xF7, 0xF8, 0xF9, 0xFA, 0xFB, 0xFC, 0x0131, 0x015F, 0xFF,
+  0xA0,
+  0xA1,
+  0xA2,
+  0xA3,
+  0xA4,
+  0xA5,
+  0xA6,
+  0xA7,
+  0xA8,
+  0xA9,
+  0xAA,
+  0xAB,
+  0xAC,
+  0xAD,
+  0xAE,
+  0xAF,
+  0xB0,
+  0xB1,
+  0xB2,
+  0xB3,
+  0xB4,
+  0xB5,
+  0xB6,
+  0xB7,
+  0xB8,
+  0xB9,
+  0xBA,
+  0xBB,
+  0xBC,
+  0xBD,
+  0xBE,
+  0xBF,
+  0xC0,
+  0xC1,
+  0xC2,
+  0xC3,
+  0xC4,
+  0xC5,
+  0xC6,
+  0xC7,
+  0xC8,
+  0xC9,
+  0xCA,
+  0xCB,
+  0xCC,
+  0xCD,
+  0xCE,
+  0xCF,
+  0x011E,
+  0xD1,
+  0xD2,
+  0xD3,
+  0xD4,
+  0xD5,
+  0xD6,
+  0xD7,
+  0xD8,
+  0xD9,
+  0xDA,
+  0xDB,
+  0xDC,
+  0x0130,
+  0x015E,
+  0xDF,
+  0xE0,
+  0xE1,
+  0xE2,
+  0xE3,
+  0xE4,
+  0xE5,
+  0xE6,
+  0xE7,
+  0xE8,
+  0xE9,
+  0xEA,
+  0xEB,
+  0xEC,
+  0xED,
+  0xEE,
+  0xEF,
+  0x011F,
+  0xF1,
+  0xF2,
+  0xF3,
+  0xF4,
+  0xF5,
+  0xF6,
+  0xF7,
+  0xF8,
+  0xF9,
+  0xFA,
+  0xFB,
+  0xFC,
+  0x0131,
+  0x015F,
+  0xFF,
 ];
 
 /// Bir DXF öğesi: grup kodu / değer çiftleri.
@@ -192,26 +283,35 @@ class _Ent {
   _Ent(this.type);
   final String type;
   final codes = <int>[];
-  final vals = <String>[];
 
-  void add(int c, String v) {
+  /// Metin DXF'te String; doğrudan DWG okuyucusunda double/int/String.
+  final vals = <Object>[];
+
+  void add(int c, Object v) {
     codes.add(c);
     vals.add(v);
   }
 
   String? str(int c) {
     final i = codes.indexOf(c);
-    return i < 0 ? null : vals[i];
+    if (i < 0) return null;
+    final v = vals[i];
+    return v is String ? v : '$v';
   }
 
   double num(int c, [double def = 0]) {
-    final s = str(c);
-    return s == null ? def : (double.tryParse(s.trim()) ?? def);
+    final i = codes.indexOf(c);
+    return i < 0 ? def : _dbl(vals[i], def);
   }
 
   int integer(int c, [int def = 0]) {
-    final s = str(c);
-    return s == null ? def : (int.tryParse(s.trim()) ?? double.tryParse(s.trim())?.toInt() ?? def);
+    final i = codes.indexOf(c);
+    if (i < 0) return def;
+    final v = vals[i];
+    if (v is int) return v;
+    if (v is double) return v.toInt();
+    final t = (v as String).trim();
+    return int.tryParse(t) ?? double.tryParse(t)?.toInt() ?? def;
   }
 
   bool has(int c) => codes.contains(c);
@@ -255,18 +355,39 @@ class _Tf {
 
 CadDrawing parseDxf(String text) {
   final lines = const LineSplitter().convert(text);
+  final codes = <int>[];
+  final vals = <Object>[];
+  final n = lines.length - 1;
+  for (var i = 0; i < n; i += 2) {
+    final code = int.tryParse(lines[i].trim());
+    if (code == null) continue;
+    codes.add(code);
+    vals.add(lines[i + 1]);
+  }
+  return _parsePairs(codes, vals);
+}
+
+double _dbl(Object v, [double def = 0]) {
+  if (v is double) return v;
+  if (v is int) return v.toDouble();
+  return double.tryParse((v as String).trim()) ?? def;
+}
+
+/// Grup kodu / değer çiftlerinden çizim kurar (metin DXF ve doğrudan DWG).
+CadDrawing _parsePairs(List<int> codes, List<Object> vals) {
   final layers = <String, CadLayer>{};
   final blocks = <String, _Block>{};
   final entities = <_Ent>[];
   var version = '';
 
   var i = 0;
-  final n = lines.length - 1;
+  final n = codes.length;
   String? section;
   _Block? curBlock;
   _Ent? cur;
   _Ent? parent; // POLYLINE / INSERT (alt öğe bekleyen)
   String? tableName;
+  String sv(int k) => '${vals[k]}'.trim();
 
   void flush() {
     final e = cur;
@@ -278,8 +399,7 @@ CadDrawing parseDxf(String text) {
           final name = e.str(2) ?? '';
           if (name.isEmpty) return;
           final aci = e.integer(62, 7);
-          final tc = e.str(420);
-          final color = tc != null ? (0xFF000000 | (int.tryParse(tc.trim()) ?? 0xFFFFFF)) : aciColor(aci.abs());
+          final color = e.has(420) ? (0xFF000000 | (e.integer(420, 0xFFFFFF) & 0xFFFFFF)) : aciColor(aci.abs());
           final frozen = (e.integer(70) & 1) != 0;
           layers[name] = CadLayer(name, color: color, off: aci < 0 || frozen);
         }
@@ -299,18 +419,17 @@ CadDrawing parseDxf(String text) {
   }
 
   while (i < n) {
-    final code = int.tryParse(lines[i].trim());
-    final val = lines[i + 1];
-    i += 2;
-    if (code == null) continue;
+    final code = codes[i];
+    final val = vals[i];
+    i++;
     if (code == 0) {
       flush();
-      final t = val.trim();
+      final t = '$val'.trim();
       if (t == 'SECTION') {
         // sonraki çift: 2 / ad
-        if (i < n && lines[i].trim() == '2') {
-          section = lines[i + 1].trim();
-          i += 2;
+        if (i < n && codes[i] == 2) {
+          section = sv(i);
+          i++;
         }
         continue;
       }
@@ -321,9 +440,9 @@ CadDrawing parseDxf(String text) {
       }
       if (t == 'EOF') break;
       if (section == 'TABLES' && t == 'TABLE') {
-        if (i < n && lines[i].trim() == '2') {
-          tableName = lines[i + 1].trim();
-          i += 2;
+        if (i < n && codes[i] == 2) {
+          tableName = sv(i);
+          i++;
         }
         continue;
       }
@@ -335,7 +454,7 @@ CadDrawing parseDxf(String text) {
       continue;
     }
     if (section == 'HEADER') {
-      if (code == 9 && val.trim() == r'$ACADVER' && i < n) version = lines[i + 1].trim();
+      if (code == 9 && '$val'.trim() == r'$ACADVER' && i < n) version = sv(i);
       continue;
     }
     cur?.add(code, val);
@@ -352,6 +471,73 @@ CadDrawing parseDxf(String text) {
   d.computeBounds();
   if (d.isEmpty) throw DxfException('Çizimde gösterilebilir öğe bulunamadı.');
   return d;
+}
+
+/// Doğrudan DWG okuyucusunun (tool/dwg/sahadwg.c) ikili akışı mı?
+bool isSahaDwgStream(Uint8List b) => b.length >= 10 && ascii.decode(b.sublist(0, 8), allowInvalid: true) == 'SAHADWG1';
+
+/// sahadwg akışı: "SAHADWG1", sonra (u16 kod, u8 tür, değer)*, 0xFFFF.
+CadDrawing parseSahaDwgStream(Uint8List b) {
+  final bd = ByteData.sublistView(b);
+  final codes = <int>[];
+  final vals = <Object>[];
+  // Katman/öğe adları binlerce kez tekrarlanır: aynı nesneyi paylaş.
+  final interned = <int, String>{};
+  var p = 8;
+  final n = b.length;
+  while (p + 3 <= n) {
+    final code = bd.getUint16(p, Endian.little);
+    if (code == 0xFFFF) break;
+    final kind = b[p + 2];
+    p += 3;
+    switch (kind) {
+      case 1:
+        if (p + 8 > n) throw DxfException('DWG okuma çıktısı eksik.');
+        vals.add(bd.getFloat64(p, Endian.little));
+        p += 8;
+      case 2:
+        if (p + 4 > n) throw DxfException('DWG okuma çıktısı eksik.');
+        vals.add(bd.getInt32(p, Endian.little));
+        p += 4;
+      case 0:
+        if (p + 4 > n) throw DxfException('DWG okuma çıktısı eksik.');
+        final len = bd.getUint32(p, Endian.little);
+        p += 4;
+        if (p + len > n) throw DxfException('DWG okuma çıktısı eksik.');
+        String s;
+        if (len <= 48) {
+          var h = len;
+          var ascii7 = true;
+          for (var k = p; k < p + len; k++) {
+            final c = b[k];
+            h = (h * 31 + c) & 0x3FFFFFFF;
+            if (c >= 0x80) ascii7 = false;
+          }
+          final hit = interned[h];
+          if (hit != null && hit.length == len && ascii7 && _same(hit, b, p)) {
+            s = hit;
+          } else {
+            s = ascii7 ? String.fromCharCodes(b, p, p + len) : utf8.decode(b.sublist(p, p + len), allowMalformed: true);
+            if (ascii7) interned[h] = s;
+          }
+        } else {
+          s = utf8.decode(Uint8List.sublistView(b, p, p + len), allowMalformed: true);
+        }
+        vals.add(s);
+        p += len;
+      default:
+        throw DxfException('DWG okuma çıktısı bozuk.');
+    }
+    codes.add(code);
+  }
+  return _parsePairs(codes, vals);
+}
+
+bool _same(String s, Uint8List b, int p) {
+  for (var k = 0; k < s.length; k++) {
+    if (s.codeUnitAt(k) != b[p + k]) return false;
+  }
+  return true;
 }
 
 /// Öğeyi listeye ekler; POLYLINE→VERTEX ve INSERT→ATTRIB bağlarını kurar.
@@ -379,9 +565,30 @@ class _Builder {
   final CadDrawing d;
   final Map<String, _Block> blocks;
 
-  CadLayer _layer(String name) {
+  // Haritada bir şey çizen öğe türleri: katmandaki öğe sayısı bunlardan.
+  static const _drawn = {
+    'LINE',
+    'LWPOLYLINE',
+    'POLYLINE',
+    'CIRCLE',
+    'ARC',
+    'ELLIPSE',
+    'SPLINE',
+    'SOLID',
+    'TRACE', //
+    '3DFACE',
+    'LEADER',
+    'POINT',
+    'TEXT',
+    'ATTRIB',
+    'MTEXT',
+    'INSERT',
+    'DIMENSION',
+  };
+
+  CadLayer _layer(String name, String type) {
     final l = d.layers.putIfAbsent(name, () => CadLayer(name));
-    l.count++;
+    if (_drawn.contains(type)) l.count++;
     return l;
   }
 
@@ -392,14 +599,14 @@ class _Builder {
 
   /// [inhLayer]/[inhColor]: blok içinde "0" katmanı ve ByBlock renk için.
   void entity(_Ent e, _Tf tf, String? inhLayer, int depth, int? inhColor) {
+    if (e.integer(60) == 1) return; // görünmez öğe
     var layerName = e.str(8)?.trim() ?? '0';
     if (inhLayer != null && layerName == '0') layerName = inhLayer;
-    final layer = _layer(layerName);
+    final layer = _layer(layerName, e.type);
     final aci = e.integer(62, 256);
-    final tc = e.str(420);
     final int color;
-    if (tc != null) {
-      color = 0xFF000000 | (int.tryParse(tc.trim()) ?? 0xFFFFFF);
+    if (e.has(420)) {
+      color = 0xFF000000 | (e.integer(420, 0xFFFFFF) & 0xFFFFFF);
     } else if (aci == 0) {
       color = inhColor ?? layer.color;
     } else if (aci == 256 || aci < 0 || aci > 255) {
@@ -427,16 +634,18 @@ class _Builder {
         for (var k = 0; k < e.codes.length; k++) {
           final c = e.codes[k];
           if (c == 10) {
-            pts.add(double.tryParse(e.vals[k].trim()) ?? 0);
+            pts.add(_dbl(e.vals[k]));
             bulges.add(0);
           } else if (c == 20) {
-            pts.add(double.tryParse(e.vals[k].trim()) ?? 0);
+            pts.add(_dbl(e.vals[k]));
           } else if (c == 42 && bulges.isNotEmpty) {
-            bulges[bulges.length - 1] = double.tryParse(e.vals[k].trim()) ?? 0;
+            bulges[bulges.length - 1] = _dbl(e.vals[k]);
           }
         }
         final closed = (e.integer(70) & 1) != 0;
-        shape(_bulgePolyline(pts, bulges, closed), closed: closed);
+        final out = _bulgePolyline(pts, bulges, closed);
+        if (e.num(230, 1) < 0) _mirrorX(out); // ters ekstrüzyon (OCS)
+        shape(out, closed: closed);
       case 'POLYLINE':
         final flags = e.integer(70);
         final splineFit = (flags & 4) != 0;
@@ -456,7 +665,9 @@ class _Builder {
         shape(_bulgePolyline(pts, bulges, closed), closed: closed);
       case 'CIRCLE':
         final r = e.num(40);
-        shape(_arc(e.num(10), e.num(20), r, 0, 2 * math.pi, tf.scale), closed: true);
+        final pts = _arc(e.num(10), e.num(20), r, 0, 2 * math.pi, tf.scale);
+        if (e.num(230, 1) < 0) _mirrorX(pts);
+        shape(pts, closed: true);
       case 'ARC':
         final a0 = e.num(50) * math.pi / 180, a1 = e.num(51) * math.pi / 180;
         if (e.num(230, 1) < 0) {
@@ -500,8 +711,8 @@ class _Builder {
       case 'LEADER':
         final pts = <double>[];
         for (var k = 0; k < e.codes.length; k++) {
-          if (e.codes[k] == 10) pts.add(double.tryParse(e.vals[k].trim()) ?? 0);
-          if (e.codes[k] == 20) pts.add(double.tryParse(e.vals[k].trim()) ?? 0);
+          if (e.codes[k] == 10) pts.add(_dbl(e.vals[k]));
+          if (e.codes[k] == 20) pts.add(_dbl(e.vals[k]));
         }
         shape(pts);
       case 'POINT':
@@ -509,7 +720,8 @@ class _Builder {
         d.marks.add(CadMark(layerName, tf.x(x, y), tf.y(x, y), ''));
       case 'TEXT' || 'ATTRIB':
         if (e.type == 'ATTRIB' && (e.integer(70) & 1) != 0) return; // görünmez öznitelik
-        final h = e.integer(72), v = e.integer(73);
+        // ATTRIB'de dikey hizalama DXF'te 74'tedir.
+        final h = e.integer(72), v = e.type == 'ATTRIB' && e.has(74) ? e.integer(74) : e.integer(73);
         final aligned = (h != 0 || v != 0) && e.has(11);
         final x = aligned ? e.num(11) : e.num(10);
         final y = aligned ? e.num(21) : e.num(20);
@@ -596,6 +808,12 @@ class _Builder {
   }
 }
 
+void _mirrorX(List<double> pts) {
+  for (var k = 0; k < pts.length; k += 2) {
+    pts[k] = -pts[k];
+  }
+}
+
 double _sweep(double a0, double a1) {
   var s = a1 - a0;
   while (s <= 0) {
@@ -666,7 +884,7 @@ List<double> _bulgePolyline(List<double> pts, List<double> bulges, bool closed) 
 List<double> _spline(_Ent e) {
   final ctrl = <double>[], fit = <double>[], knots = <double>[], weights = <double>[];
   for (var k = 0; k < e.codes.length; k++) {
-    final v = double.tryParse(e.vals[k].trim()) ?? 0;
+    final v = _dbl(e.vals[k]);
     switch (e.codes[k]) {
       case 10 || 20:
         ctrl.add(v);
