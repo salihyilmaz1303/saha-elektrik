@@ -97,8 +97,9 @@ class _MapPageState extends State<MapPage> with TickerProviderStateMixin, Widget
     if (f == null) return;
     NativeBridge.incomingFile.value = null;
     AppNav.tab.value = AppNav.mapTab;
+    // İşe bağlamaya zorlamadan aç; istenirse üstteki çubuktan kaydedilir.
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) importDrawingFlow(context, file: f);
+      if (mounted) openDrawingQuick(context, f);
     });
   }
 
@@ -434,14 +435,21 @@ class _MapPageState extends State<MapPage> with TickerProviderStateMixin, Widget
             left: 12,
             right: 12,
             top: pad.top + 8,
-            child: ListenableBuilder(
-              listenable: AppNav.mapProject,
-              builder: (_, _) => _Hud(
-                project: _activeProject,
-                expanded: _hudExpanded,
-                onToggle: () => setState(() => _hudExpanded = !_hudExpanded),
-                onProject: _pickProject,
-              ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                ListenableBuilder(
+                  listenable: AppNav.mapProject,
+                  builder: (_, _) => _Hud(
+                    project: _activeProject,
+                    expanded: _hudExpanded,
+                    onToggle: () => setState(() => _hudExpanded = !_hudExpanded),
+                    onProject: _pickProject,
+                  ),
+                ),
+                const QuickDrawingBar(),
+              ],
             ),
           ),
           // Sağ düğmeler.

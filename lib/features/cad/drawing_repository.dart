@@ -190,6 +190,39 @@ class DrawingRepository {
     return (d, geo);
   }
 
+  /// Dosyayı işe bağlamadan okur (WhatsApp'tan "Birlikte aç"). Hiçbir şey
+  /// kaydedilmez; DWG'nin okuma çıktısı geçici klasöre yazılır.
+  Future<(Drawing, GeoDrawing)> readQuick(String file, int zone) async {
+    final base = p.basename(file);
+    final ext = p.extension(base).toLowerCase();
+    if (!drawingExtensions.contains(ext)) {
+      throw ImportException('Yalnızca $drawingExtensionsText dosyaları açılabilir (seçilen: $base).');
+    }
+    var path = file;
+    if (ext == '.dwg') {
+      final tmp = await getTemporaryDirectory();
+      final dir = Directory(p.join(tmp.path, 'quick'));
+      await dir.create(recursive: true);
+      path = await DwgConverter.read(file, p.join(dir.path, p.basenameWithoutExtension(base)));
+      _cache.removeWhere((k, _) => k.startsWith('$path|')); // aynı adla yeni dosya
+    }
+    final geo = await _read(path, zone);
+    final d = Drawing(
+      id: -1,
+      projectId: 0,
+      name: p.basenameWithoutExtension(base),
+      path: path,
+      sourcePath: file,
+      format: ext.substring(1),
+      zone: zone,
+      hiddenLayers: {
+        for (final l in geo.layers)
+          if (l.offInCad) l.name,
+      },
+    );
+    return (d, geo);
+  }
+
   /// Çizimi okur (önbellekten ya da ayrı isolate'te).
   Future<GeoDrawing> load(Drawing d) => _read(d.path, d.zone);
 
