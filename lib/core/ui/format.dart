@@ -35,3 +35,18 @@ final _date = DateFormat('dd.MM.yyyy');
 final _dateTime = DateFormat('dd.MM.yyyy HH:mm');
 String fmtDate(DateTime? d) => d == null ? '—' : _date.format(d);
 String fmtDateTime(DateTime? d) => d == null ? '—' : _dateTime.format(d);
+
+/// Doğruluk/hassasiyet: 1 m altı santimetre, üstü metre.
+String fmtAcc(num? m) {
+  if (m == null || m.isNaN || m.isInfinite) return '—';
+  if (m < 1) return '${(m * 100).round()} cm';
+  return '${fmt(m, m < 10 ? 1 : 0)} m';
+}
+
+/// Mesafe: 1 m altı cm, 1 km altı m (2 hane), üstü km.
+String fmtDist(num? m) {
+  if (m == null || m.isNaN || m.isInfinite) return '—';
+  if (m < 1) return '${(m * 100).round()} cm';
+  if (m < 1000) return '${fmt(m, 2)} m';
+  return '${fmt(m / 1000, 2)} km';
+}

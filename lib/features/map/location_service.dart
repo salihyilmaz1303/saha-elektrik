@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:geolocator/geolocator.dart';
@@ -94,29 +95,158 @@ class LocationService {
     }
   }
 
-  /// Hassas ölçüm: [window] boyunca gelen konumları doğrulukla ağırlıklı
-  /// (1/σ²) ortalar. Telefon sabit tutulursa tek okumadan daha kararlı sonuç
-  /// verir. [onProgress] 0..1 ilerleme ve o ana kadarki örnek sayısını bildirir.
-  Future<GpsFix?> averageFix({
-    Duration window = const Duration(seconds: 5),
-    void Function(double progress, int samples)? onProgress,
-  }) async {
-    final samples = <Position>[];
-    final first = position.value;
-    if (first != null) samples.add(first);
-    void l() {
-      final p = position.value;
-      if (p != null && (samples.isEmpty || !identical(samples.last, p))) samples.add(p);
-    }
+  /// Hassas ölçüm oturumu başlatır: [PrecisionSession.stop] çağrılana kadar
+  /// gelen her konumu biriktirir, hassasiyet tahmini canlı güncellenir.
+  PrecisionSession startPrecision() => PrecisionSession._(position);
+}
 
-    position.addListener(l);
-    final sw = Stopwatch()..start();
-    while (sw.elapsed < window) {
-      await Future<void>.delayed(const Duration(milliseconds: 100));
-      onProgress?.call(sw.elapsedMilliseconds / window.inMilliseconds, samples.length);
+/// Süresiz hassas ölçüm. Telefon sabit tutuldukça örnekler doğrulukla
+/// ağırlıklı (1/σ²) ortalanır; bekledikçe tahmini hassasiyet iyileşir.
+class PrecisionSession {
+  PrecisionSession._(this._source) {
+    final first = _source.value;
+    if (first != null) _add(first);
+    _source.addListener(_onPos);
+    _timer = Timer.periodic(const Duration(milliseconds: 250), (_) => _publish());
+    _publish();
+  }
+
+  final ValueNotifier<Position?> _source;
+  final _sw = Stopwatch()..start();
+  late final Timer _timer;
+  final List<Position> _samples = [];
+  final List<({int ms, double lat, double lon})> _meanHistory = [];
+
+  /// Canlı istatistik (her konumda ve saniyede 4 kez güncellenir).
+  final ValueNotifier<PrecisionStats?> stats = ValueNotifier(null);
+
+  bool _stopped = false;
+
+  void _onPos() {
+    final p = _source.value;
+    if (p == null || (_samples.isNotEmpty && identical(_samples.last, p))) return;
+    _add(p);
+    _publish();
+  }
+
+  void _add(Position p) {
+    _samples.add(p);
+    final m = GpsFix.average(_samples)!;
+    _meanHistory.add((ms: _sw.elapsedMilliseconds, lat: m.lat, lon: m.lon));
+  }
+
+  void _publish() {
+    if (_stopped) return;
+    stats.value = PrecisionStats.compute(_samples, _sw.elapsed, _meanHistory);
+  }
+
+  /// Ölçümü bitirir; ortalama konumu (tahmini hassasiyetle) döndürür.
+  GpsFix? stop() {
+    if (!_stopped) {
+      _publish();
+      _stopped = true;
+      _timer.cancel();
+      _source.removeListener(_onPos);
+      _sw.stop();
     }
-    position.removeListener(l);
-    return GpsFix.average(samples);
+    final s = stats.value;
+    final m = GpsFix.average(_samples);
+    if (m == null || s == null) return m;
+    return GpsFix(lat: m.lat, lon: m.lon, alt: m.alt, accuracy: s.estimate, samples: m.samples);
+  }
+
+  void dispose() {
+    stop();
+    stats.dispose();
+  }
+}
+
+/// Hassas ölçümün anlık durumu.
+class PrecisionStats {
+  const PrecisionStats({
+    required this.samples,
+    required this.elapsed,
+    required this.mean,
+    required this.current,
+    required this.best,
+    required this.spread,
+    required this.estimate,
+    required this.drift,
+    required this.offsets,
+  });
+
+  final int samples;
+  final Duration elapsed;
+  final GpsFix mean;
+
+  /// Telefonun bildirdiği son ve en iyi tek okuma doğruluğu (m).
+  final double current, best;
+
+  /// Örneklerin ortalama etrafındaki RMS dağılımı (m).
+  final double spread;
+
+  /// Ortalama konumun tahmini hassasiyeti (m, ~%68).
+  final double estimate;
+
+  /// Ortalamanın son 5 sn'de kayma miktarı (m); küçükse değer oturmuştur.
+  final double? drift;
+
+  /// Örneklerin ortalamaya göre doğu/kuzey ofsetleri (m), grafik için.
+  final List<({double e, double n})> offsets;
+
+  /// GPS hataları ardışık okumalarda ilişkili olduğundan yaklaşık her
+  /// [corrSeconds] saniye bir "bağımsız" ölçüm sayılır.
+  static const corrSeconds = 10.0;
+
+  /// Telefon GNSS'inde ortalamayla inilebilecek makul alt sınır (m).
+  static const floor = 0.3;
+
+  bool get settled => drift != null && drift! < 0.05 && elapsed.inSeconds >= 15;
+
+  static PrecisionStats? compute(
+    List<Position> ps,
+    Duration elapsed,
+    List<({int ms, double lat, double lon})> history,
+  ) {
+    final mean = GpsFix.average(ps);
+    if (mean == null) return null;
+    final kLat = 110574.0;
+    final kLon = 111320.0 * math.cos(mean.lat * math.pi / 180);
+    final offsets = [for (final p in ps) (e: (p.longitude - mean.lon) * kLon, n: (p.latitude - mean.lat) * kLat)];
+    var sq = 0.0, wSum = 0.0, best = double.infinity;
+    for (final o in offsets) {
+      sq += o.e * o.e + o.n * o.n;
+    }
+    for (final p in ps) {
+      final acc = p.accuracy > 0.5 ? p.accuracy : 0.5;
+      wSum += 1 / (acc * acc);
+      if (p.accuracy < best) best = p.accuracy;
+    }
+    final spread = math.sqrt(sq / ps.length);
+    // Tek okuma için tipik σ: ağırlıklı (harmonik) doğruluk; dağılım bundan
+    // büyükse (telefon oynadıysa) o esas alınır.
+    final sigma = math.max(math.sqrt(ps.length / wSum), spread);
+    final nEff = math.min(ps.length.toDouble(), 1 + elapsed.inMilliseconds / 1000 / corrSeconds);
+    final estimate = math.max(floor, sigma / math.sqrt(nEff));
+
+    double? drift;
+    final nowMs = history.isEmpty ? 0 : history.last.ms;
+    if (history.isNotEmpty && elapsed.inMilliseconds >= 5000) {
+      final old = history.lastWhere((h) => h.ms <= nowMs - 5000, orElse: () => history.first);
+      final de = (history.last.lon - old.lon) * kLon, dn = (history.last.lat - old.lat) * kLat;
+      drift = math.sqrt(de * de + dn * dn);
+    }
+    return PrecisionStats(
+      samples: ps.length,
+      elapsed: elapsed,
+      mean: mean,
+      current: ps.last.accuracy,
+      best: best,
+      spread: spread,
+      estimate: estimate,
+      drift: drift,
+      offsets: offsets,
+    );
   }
 }
 

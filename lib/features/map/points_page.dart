@@ -152,7 +152,7 @@ class _PointsPageState extends State<PointsPage> {
                           title: Text(p.name, style: const TextStyle(fontWeight: FontWeight.w800)),
                           subtitle: Text(
                             'Y ${fmt(t.easting, 2)}  X ${fmt(t.northing, 2)}'
-                            '${p.accuracy == null ? '' : '  ±${fmt(p.accuracy, 1)} m'}\n'
+                            '${p.accuracy == null ? '' : '  ±${fmtAcc(p.accuracy)}'}\n'
                             '${fmtDateTime(p.createdAt)}${p.note.isEmpty ? '' : ' · ${p.note}'}',
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,

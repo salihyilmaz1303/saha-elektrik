@@ -23,6 +23,7 @@ import 'point_models.dart';
 import 'point_repository.dart';
 import 'point_sheets.dart';
 import 'points_page.dart';
+import 'stakeout_page.dart';
 
 /// Harita sekmesi: online altlık (sokak/uydu), canlı GPS, ITRF96 3° TM
 /// koordinat göstergesi, nokta alma ve noktaları listeleme/dışa aktarma.
@@ -416,6 +417,12 @@ class _MapPageState extends State<MapPage> with TickerProviderStateMixin, Widget
                 ),
                 const SizedBox(height: 10),
                 _RoundBtn(icon: Icons.format_list_bulleted_rounded, tooltip: 'Noktalar', onTap: _openList),
+                const SizedBox(height: 10),
+                _RoundBtn(
+                  icon: Icons.near_me_rounded,
+                  tooltip: 'Aplikasyon',
+                  onTap: () => showStakeoutPicker(context, projectId: AppNav.mapProject.value),
+                ),
                 const SizedBox(height: 10),
                 StreamBuilder<MapEvent>(
                   stream: _map.mapEventStream,
@@ -907,7 +914,7 @@ class _GpsBadge extends StatelessWidget {
             : accuracy! <= 8
             ? AppColors.amber
             : AppColors.red,
-        '±${fmt(accuracy, accuracy! < 10 ? 1 : 0)} m',
+        '±${fmtAcc(accuracy)}',
       ),
       GpsStatus.ok => (AppColors.lime, 'GPS'),
       GpsStatus.searching => (AppColors.amber, 'Aranıyor…'),
