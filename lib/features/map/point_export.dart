@@ -42,7 +42,7 @@ String pointsToCsv(List<GeoPoint> pts) {
         t.zone,
         _f(pt.lat, 8),
         _f(pt.lon, 8),
-        _f(pt.accuracy, 1),
+        _f(pt.accuracy, 2),
         pt.createdAt.toIso8601String().substring(0, 19).replaceFirst('T', ' '),
         q(pt.note),
       ].join(';'),
@@ -67,7 +67,7 @@ String pointsToKml(List<GeoPoint> pts, {String name = 'Saha noktaları'}) {
       'Tür: ${pt.kind.label}',
       'Y: ${_f(t.easting, 3)}  X: ${_f(t.northing, 3)}  DOM: ${t.zone}',
       if (pt.alt != null) 'Z: ${_f(pt.alt, 2)} m',
-      if (pt.accuracy != null) 'Doğruluk: ±${_f(pt.accuracy, 1)} m',
+      if (pt.accuracy != null) 'Doğruluk: ±${_f(pt.accuracy, 2)} m',
       if (pt.note.isNotEmpty) pt.note,
     ].join('\n');
     b

@@ -12,6 +12,8 @@ import 'location_service.dart';
 import 'map_page.dart' show pointColor, pointIcon;
 import 'point_models.dart';
 import 'point_repository.dart';
+import 'precision_panel.dart';
+import 'stakeout_page.dart';
 
 /// Nokta ekleme/düzenleme. [at] verilirse (haritada uzun basma) o konum,
 /// verilmezse canlı GPS kullanılır. [existing] verilirse düzenleme yapılır.
@@ -51,8 +53,7 @@ class _PointFormState extends State<_PointForm> {
 
   /// GPS modunda kilitlenmiş ölçüm (hassas ölçümden sonra). null ise canlı.
   GpsFix? _locked;
-  double? _measuring;
-  int _samples = 0;
+  PrecisionSession? _session;
 
   bool get _editing => widget.existing != null;
   bool get _gpsMode => widget.at == null && !_editing;
@@ -77,6 +78,7 @@ class _PointFormState extends State<_PointForm> {
 
   @override
   void dispose() {
+    _session?.dispose();
     _loc.position.removeListener(_tick);
     _name.dispose();
     _note.dispose();
@@ -89,6 +91,8 @@ class _PointFormState extends State<_PointForm> {
     final at = widget.at;
     if (at != null) return GpsFix(lat: at.latitude, lon: at.longitude);
     if (_locked != null) return _locked;
+    final m = _session?.stats.value?.mean;
+    if (m != null) return m;
     final p = _loc.position.value;
     return p == null ? null : GpsFix.of(p);
   }
@@ -97,31 +101,29 @@ class _PointFormState extends State<_PointForm> {
     if (_autoName) _name.text = _repo.nextName(_kind, _projectId);
   }
 
-  Future<void> _measure() async {
+  void _startMeasure() {
     HapticFeedback.selectionClick();
+    _session?.dispose();
     setState(() {
-      _measuring = 0;
       _locked = null;
-    });
-    final fix = await _loc.averageFix(
-      onProgress: (v, n) {
-        if (mounted) {
-          setState(() {
-            _measuring = v;
-            _samples = n;
-          });
-        }
-      },
-    );
-    if (!mounted) return;
-    HapticFeedback.mediumImpact();
-    setState(() {
-      _measuring = null;
-      _locked = fix;
+      _session = _loc.startPrecision();
     });
   }
 
+  void _finishMeasure() {
+    final s = _session;
+    if (s == null) return;
+    final fix = s.stop();
+    HapticFeedback.mediumImpact();
+    setState(() {
+      _session = null;
+      _locked = fix;
+    });
+    s.dispose();
+  }
+
   Future<void> _save() async {
+    if (_session != null) _finishMeasure();
     final fix = _fix;
     final name = _name.text.trim();
     if (fix == null || name.isEmpty) return;
@@ -157,9 +159,9 @@ class _PointFormState extends State<_PointForm> {
     final acc = fix?.accuracy;
     final accColor = acc == null
         ? AppColors.textDim
-        : acc <= 3
+        : acc <= 1
         ? AppColors.lime
-        : acc <= 8
+        : acc <= 5
         ? AppColors.amber
         : AppColors.red;
     return Padding(
@@ -208,7 +210,7 @@ class _PointFormState extends State<_PointForm> {
                           children: [
                             Expanded(child: _kv('Z', fix!.alt == null ? '—' : '${fmt(fix.alt, 2)} m')),
                             Expanded(child: _kv('DOM', '${tm.zone}°')),
-                            if (acc != null) Expanded(child: _kv('Doğruluk', '±${fmt(acc, 1)} m', color: accColor)),
+                            if (acc != null) Expanded(child: _kv('Doğruluk', '±${fmtAcc(acc)}', color: accColor)),
                           ],
                         ),
                         const SizedBox(height: 6),
@@ -230,38 +232,25 @@ class _PointFormState extends State<_PointForm> {
             ),
             if (_gpsMode) ...[
               const SizedBox(height: 8),
-              _measuring != null
-                  ? Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        LinearProgressIndicator(
-                          value: _measuring,
-                          minHeight: 6,
-                          borderRadius: BorderRadius.circular(3),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          'Telefonu sabit tutun… $_samples örnek',
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(fontSize: 12, color: AppColors.textDim),
-                        ),
-                      ],
-                    )
-                  : Row(
-                      children: [
-                        Expanded(
-                          child: OutlinedButton.icon(
-                            onPressed: fix == null ? null : _measure,
-                            icon: const Icon(Icons.timer_outlined, size: 18),
-                            label: Text(_locked == null ? 'Hassas ölç (5 sn)' : 'Yeniden ölç'),
-                          ),
-                        ),
-                        if (_locked != null) ...[
-                          const SizedBox(width: 8),
-                          TextButton(onPressed: () => setState(() => _locked = null), child: const Text('Canlı')),
-                        ],
-                      ],
+              if (_session != null)
+                PrecisionPanel(session: _session!, onFinish: _finishMeasure)
+              else
+                Row(
+                  children: [
+                    Expanded(
+                      child: FilledButton.tonalIcon(
+                        style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(46)),
+                        onPressed: fix == null ? null : _startMeasure,
+                        icon: const Icon(Icons.gps_fixed_rounded, size: 18),
+                        label: Text(_locked == null ? 'Hassas ölçüm başlat' : 'Yeniden ölç'),
+                      ),
                     ),
+                    if (_locked != null) ...[
+                      const SizedBox(width: 8),
+                      TextButton(onPressed: () => setState(() => _locked = null), child: const Text('Canlı')),
+                    ],
+                  ],
+                ),
             ],
             const SizedBox(height: 14),
             Wrap(
@@ -321,7 +310,7 @@ class _PointFormState extends State<_PointForm> {
             const SizedBox(height: 16),
             FilledButton.icon(
               style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
-              onPressed: fix == null || _measuring != null ? null : _save,
+              onPressed: fix == null ? null : _save,
               icon: const Icon(Icons.check_rounded),
               label: Text(_editing ? 'Kaydet' : 'Noktayı kaydet', style: const TextStyle(fontWeight: FontWeight.w800)),
             ),
@@ -421,7 +410,7 @@ Future<void> showPointDetailSheet(BuildContext context, GeoPoint p, {required Li
               if (p.alt != null) row('Z', '${fmt(p.alt, 2)} m'),
               row('DOM', 'ITRF96 3° · ${t.zone}°'),
               row('Enlem, boylam', '${p.lat.toStringAsFixed(7)}, ${p.lon.toStringAsFixed(7)}'),
-              if (p.accuracy != null) row('Doğruluk', '±${fmt(p.accuracy, 1)} m'),
+              if (p.accuracy != null) row('Doğruluk', '±${fmtAcc(p.accuracy)}'),
               row('İş', project ?? '—'),
               row('Tarih', fmtDateTime(p.createdAt)),
               if (dist != null) row('Bana uzaklık', dist, c: AppColors.lime),
@@ -430,6 +419,16 @@ Future<void> showPointDetailSheet(BuildContext context, GeoPoint p, {required Li
                 Text(p.note, style: const TextStyle(color: AppColors.text)),
               ],
               const SizedBox(height: 14),
+              FilledButton.icon(
+                style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(46)),
+                onPressed: () {
+                  Navigator.pop(ctx);
+                  openStakeout(context, StakeoutTarget.of(p));
+                },
+                icon: const Icon(Icons.near_me_rounded, size: 18),
+                label: const Text('Aplikasyon (bu noktaya git)'),
+              ),
+              const SizedBox(height: 8),
               Row(
                 children: [
                   Expanded(
