@@ -121,7 +121,12 @@ class MapOverlays {
   MapOverlays._();
   static final ValueNotifier<List<MapOverlay>> items = ValueNotifier(const []);
 
-  static void add(MapOverlay o) => items.value = [...items.value.where((e) => e.id != o.id), o];
+  /// [bottom]: katman en alta (çizimlerin altına) konur, dokunuşu en son alır.
+  static void add(MapOverlay o, {bool bottom = false}) {
+    final rest = items.value.where((e) => e.id != o.id);
+    items.value = bottom ? [o, ...rest] : [...rest, o];
+  }
+
   static void remove(String id) => items.value = items.value.where((e) => e.id != id).toList();
 }
 
