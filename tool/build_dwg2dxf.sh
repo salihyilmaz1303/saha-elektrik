@@ -3,6 +3,7 @@
 # yere (jniLibs/arm64-v8a/) koyar:
 #   libsahadwg.so  DWG'yi doğrudan okur (tool/dwg/sahadwg.c), asıl yol
 #   libdwg2dxf.so  DWG → DXF çevirici, eski (R12 ve öncesi) DWG'ler için yedek
+#   libdxf2dwg.so  DXF → DWG (AutoCAD 2000) yazıcı, haritayı DWG kaydetmek için
 # CI'da çalışır (.github/workflows/apk.yml); sonuç önbelleğe alınır.
 set -euo pipefail
 
@@ -40,12 +41,13 @@ cmake -S "$WORK/src" -B "$WORK/build" \
   -DENABLE_LTO=OFF \
   -DLIBREDWG_DISABLE_JSON=ON
 
-cmake --build "$WORK/build" --target dwg2dxf sahadwg -j "$(nproc)"
+cmake --build "$WORK/build" --target dwg2dxf dxf2dwg sahadwg -j "$(nproc)"
 
 mkdir -p "$OUT"
 STRIP="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip"
 "$STRIP" -o "$OUT/libdwg2dxf.so" "$WORK/build/dwg2dxf"
 "$STRIP" -o "$OUT/libsahadwg.so" "$WORK/build/sahadwg"
-chmod 755 "$OUT/libdwg2dxf.so" "$OUT/libsahadwg.so"
-file "$OUT/libdwg2dxf.so" "$OUT/libsahadwg.so" || true
+"$STRIP" -o "$OUT/libdxf2dwg.so" "$WORK/build/dxf2dwg"
+chmod 755 "$OUT/libdwg2dxf.so" "$OUT/libsahadwg.so" "$OUT/libdxf2dwg.so"
+file "$OUT/libdwg2dxf.so" "$OUT/libsahadwg.so" "$OUT/libdxf2dwg.so" || true
 ls -la "$OUT"

@@ -15,6 +15,8 @@ import '../../core/ui/format.dart';
 import '../../core/ui/theme.dart';
 import '../cad/cad_overlay.dart';
 import '../cad/drawing_sheets.dart';
+import '../export/export_sheet.dart';
+import '../export/map_export.dart';
 import '../projects/models.dart';
 import '../projects/project_repository.dart';
 import '../tkgm/tkgm_overlay.dart';
@@ -294,6 +296,24 @@ class _MapPageState extends State<MapPage> with TickerProviderStateMixin, Widget
     _animateTo(fit.center, zoom: fit.zoom);
   }
 
+  /// Haritadaki tüm veriler → koordinatlı DWG/DXF.
+  void _export() {
+    if (!_mapReady) return;
+    HapticFeedback.lightImpact();
+    final project = _activeProject;
+    showMapExportSheet(
+      context,
+      drawings: [
+        for (final o in MapOverlays.items.value.whereType<DrawingOverlay>())
+          ExportDrawing(o.drawing.name, o.geo, o.hidden),
+      ],
+      parcels: _tkgm.enabled.value ? _tkgm.parcels.value.values.toList() : const [],
+      points: _points.forProject(AppNav.mapProject.value),
+      screen: _map.camera.visibleBounds,
+      baseName: project == null ? 'harita' : project.name,
+    );
+  }
+
   /// GPS konumu; yoksa haritanın ortası.
   LatLng? get _here {
     final p = _loc.position.value;
@@ -479,6 +499,8 @@ class _MapPageState extends State<MapPage> with TickerProviderStateMixin, Widget
                         : const Icon(Icons.architecture_rounded, color: AppColors.text),
                   ),
                 ),
+                const SizedBox(height: 10),
+                _RoundBtn(icon: Icons.save_alt_rounded, tooltip: 'Haritayı DWG/DXF kaydet', onTap: _export),
                 const SizedBox(height: 10),
                 _RoundBtn(icon: Icons.format_list_bulleted_rounded, tooltip: 'Noktalar', onTap: _openList),
                 const SizedBox(height: 10),
