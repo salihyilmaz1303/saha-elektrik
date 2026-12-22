@@ -175,7 +175,7 @@ class _ExportSheetState extends State<_ExportSheet> {
             const SizedBox(height: 10),
             SegmentedButton<MapExportFormat>(
               segments: const [
-                ButtonSegment(value: MapExportFormat.dwg, label: Text('DWG (AutoCAD 2000)')),
+                ButtonSegment(value: MapExportFormat.dwg, label: Text('DWG')),
                 ButtonSegment(value: MapExportFormat.dxf, label: Text('DXF')),
               ],
               selected: {_format},

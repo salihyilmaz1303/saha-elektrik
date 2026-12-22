@@ -36,7 +36,7 @@ jobs:
 
       # DWG okuyucu: GNU LibreDWG, Android arm64 için derlenir ve APK'ya
       # libsahadwg.so (doğrudan okuma), libdwg2dxf.so (eski DWG için yedek) ve
-      # libdxf2dwg.so (haritayı DWG olarak kaydetme) olarak girer. Bir kez derlenir, sonra önbellekten gelir.
+      # libsahadwgw.so (haritayı DWG olarak kaydetme) olarak girer. Bir kez derlenir, sonra önbellekten gelir.
       - name: DWG okuyucu önbelleği
         id: dwgcache
         uses: actions/cache@v4
@@ -44,12 +44,30 @@ jobs:
           path: |
             android/app/src/main/jniLibs/arm64-v8a/libdwg2dxf.so
             android/app/src/main/jniLibs/arm64-v8a/libsahadwg.so
-            android/app/src/main/jniLibs/arm64-v8a/libdxf2dwg.so
-          key: dwgtools-${{ hashFiles('tool/build_dwg2dxf.sh', 'tool/dwg/sahadwg.c') }}
+            android/app/src/main/jniLibs/arm64-v8a/libsahadwgw.so
+          key: dwgtools-${{ hashFiles('tool/build_dwg2dxf.sh', 'tool/dwg/sahadwg.c', 'tool/dwg/sahadwgw.c') }}
 
       - name: DWG okuyucu derle (LibreDWG → Android arm64)
         if: steps.dwgcache.outputs.cache-hit != 'true'
         run: tool/build_dwg2dxf.sh
+
+      # DWG yazıcı: ACadSharp (tool/dwg/sahadwgx), NativeAOT ile Android arm64
+      # için tek dosya olarak derlenir → libsahadwgx.so. AutoCAD 2004 (AC1018) yazar.
+      - name: DWG yazıcı önbelleği
+        id: dwgxcache
+        uses: actions/cache@v4
+        with:
+          path: android/app/src/main/jniLibs/arm64-v8a/libsahadwgx.so
+          key: dwgx-${{ hashFiles('tool/build_dwgx.sh', 'tool/dwg/sahadwgx/**') }}
+
+      - uses: actions/setup-dotnet@v4
+        if: steps.dwgxcache.outputs.cache-hit != 'true'
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: DWG yazıcı derle (ACadSharp → Android arm64)
+        if: steps.dwgxcache.outputs.cache-hit != 'true'
+        run: tool/build_dwgx.sh
 
       - name: Kod analizi
         run: flutter analyze
@@ -84,7 +102,7 @@ jobs:
       - name: Dosya adı
         run: |
           cp build/app/outputs/flutter-apk/app-release.apk SahaElektrik-${{ github.run_number }}.apk
-          unzip -l SahaElektrik-${{ github.run_number }}.apk | grep -E 'libdwg2dxf.so|libsahadwg.so'
+          unzip -l SahaElektrik-${{ github.run_number }}.apk | grep -E 'libdwg2dxf.so|libsahadwg.so|libsahadwgx.so'
 
       - uses: actions/upload-artifact@v4
         with:

@@ -4,10 +4,11 @@ import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
-import 'package:http/http.dart' as http;
 import 'package:latlong2/latlong.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
+
+import 'tkgm_session.dart';
 
 /// TKGM (parselsorgu.tkgm.gov.tr) kadastro parseli. Yalnızca konum (sınır)
 /// ve ada/parsel kimliği için kullanılır.
@@ -245,8 +246,7 @@ class TkgmController {
   TkgmController._();
   static final TkgmController instance = TkgmController._();
 
-  static const radius = 150.0;
-  static const _api = 'https://cbsapi.tkgm.gov.tr/megsiswebapi.v3.1/api/parsel';
+  static const radius = 120.0;
   static const _maxStored = 4000;
 
   final ValueNotifier<bool> enabled = ValueNotifier(false);
@@ -260,7 +260,6 @@ class TkgmController {
   /// Son hata (kullanıcıya bir kez gösterilir).
   final ValueNotifier<String?> error = ValueNotifier(null);
 
-  final _client = http.Client();
   bool _loaded = false;
   bool _running = false;
   LatLng? _lastScan;
@@ -353,8 +352,8 @@ class TkgmController {
       radius: radius,
       known: known,
       query: _query,
-      maxRequests: 80,
-      gap: const Duration(milliseconds: 250),
+      maxRequests: 50,
+      gap: const Duration(milliseconds: 400),
       cancelled: () => gen != _gen || !enabled.value,
       onParcel: (_) {
         if (gen != _gen) return;
@@ -379,32 +378,36 @@ class TkgmController {
   }
 
   Future<TkgmResult> _query(LatLng at) async {
-    final url = Uri.parse('$_api/${at.latitude.toStringAsFixed(6)}/${at.longitude.toStringAsFixed(6)}/');
     try {
-      final r = await _client
-          .get(url, headers: const {'Accept': 'application/json'})
-          .timeout(const Duration(seconds: 20));
-      if (r.statusCode == 429) return const TkgmFailed('TKGM sorgu sınırı doldu, biraz sonra tekrar denenecek.');
-      // Parsel olmayan noktalar (yol, dere…) için servis 204/400/404 döner.
-      if (r.statusCode == 204 || r.statusCode == 400 || r.statusCode == 404) return const TkgmEmpty();
-      if (r.statusCode != 200) return TkgmFailed('TKGM servisi yanıt vermedi (HTTP ${r.statusCode}).');
-      final body = utf8.decode(r.bodyBytes).trim();
-      if (body.isEmpty || body == 'null') return const TkgmEmpty();
-      final j = jsonDecode(body);
-      if (j is Map<String, dynamic> && j['type'] == 'Feature') {
-        final pc = TkgmParcel.fromFeature(j);
-        if (pc != null) return TkgmFound(pc);
-      }
-      // {"Message": "..."} gibi bilgi iletisi: o noktada parsel yok.
-      return const TkgmEmpty();
-    } on FormatException {
-      return const TkgmEmpty();
-    } on TimeoutException {
-      return const TkgmFailed('TKGM servisi zaman aşımına uğradı.');
-    } on SocketException {
-      return const TkgmFailed('İnternet yok: TKGM parselleri alınamadı.');
+      final r = await TkgmSession.instance.queryPoint(at);
+      return parseTkgmResponse(r.status, r.body);
     } catch (e) {
       return TkgmFailed('TKGM: $e');
     }
   }
+}
+
+/// TKGM parsel yanıtı → sonuç.
+TkgmResult parseTkgmResponse(int status, String body) {
+  if (status == 401 || status == 403) {
+    return const TkgmFailed('TKGM oturumu gerekli: haritadaki katman menüsünden TKGM girişi yapın.');
+  }
+  if (status == 429) return const TkgmFailed('TKGM sorgu sınırı doldu, biraz sonra tekrar denenecek.');
+  if (status == 0) return const TkgmFailed('TKGM servisine ulaşılamadı (internet?).');
+  // Parsel olmayan noktalar (yol, dere…) için servis 204/400/404 döner.
+  if (status == 204 || status == 400 || status == 404) return const TkgmEmpty();
+  if (status != 200) return TkgmFailed('TKGM servisi yanıt vermedi (HTTP $status).');
+  final b = body.trim();
+  if (b.isEmpty || b == 'null') return const TkgmEmpty();
+  try {
+    final j = jsonDecode(b);
+    if (j is Map<String, dynamic> && j['type'] == 'Feature') {
+      final pc = TkgmParcel.fromFeature(j);
+      if (pc != null) return TkgmFound(pc);
+    }
+  } on FormatException {
+    return const TkgmEmpty();
+  }
+  // {"Message": "..."} gibi bilgi iletisi: o noktada parsel yok.
+  return const TkgmEmpty();
 }

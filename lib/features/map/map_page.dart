@@ -23,6 +23,7 @@ import '../route/route_service.dart';
 import '../route/route_ui.dart';
 import '../tkgm/tkgm_overlay.dart';
 import '../tkgm/tkgm_parcels.dart';
+import '../tkgm/tkgm_session.dart';
 import 'location_service.dart';
 import 'map_layers.dart';
 import 'point_models.dart';
@@ -70,7 +71,11 @@ class _MapPageState extends State<MapPage> with TickerProviderStateMixin, Widget
     _tkgm.error.addListener(_onTkgmError);
     _route.target.addListener(_onRoute);
     TkgmOverlay.bind();
-    _tkgm.init().then((_) => _onPosition());
+    _tkgm.init().then((_) {
+      // Kayıtlı TKGM oturumunu arka planda aç (sayfa yüklenince durumu okunur).
+      if (_tkgm.enabled.value) TkgmSession.instance.controller;
+      _onPosition();
+    });
     _loadProjects();
     _onTab();
   }
@@ -94,7 +99,36 @@ class _MapPageState extends State<MapPage> with TickerProviderStateMixin, Widget
     if (e == null) return;
     _tkgm.error.value = null;
     if (!mounted || !_visible) return;
+    if (TkgmSession.instance.needsLogin.value) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: const Text('TKGM parselleri için e-Devlet ile giriş gerekiyor.'),
+          behavior: SnackBarBehavior.floating,
+          margin: const EdgeInsets.fromLTRB(16, 0, 16, 150),
+          duration: const Duration(seconds: 8),
+          action: SnackBarAction(label: 'Giriş yap', onPressed: _tkgmLogin),
+        ),
+      );
+      return;
+    }
     _snack(e);
+  }
+
+  /// TKGM giriş penceresi; giriş olunca çevre hemen taranır.
+  Future<void> _tkgmLogin() async {
+    final ok = await showTkgmLogin(context);
+    if (!ok || !mounted) return;
+    final at = _here;
+    if (at != null) _tkgm.update(at, force: true);
+  }
+
+  Future<void> _toggleTkgm(bool v) async {
+    if (v && !await TkgmSession.instance.refreshState()) {
+      if (!mounted) return;
+      final ok = await showTkgmLogin(context);
+      if (!ok) return;
+    }
+    _tkgm.setEnabled(v, at: _here);
   }
 
   void _snack(String text) {
@@ -374,12 +408,36 @@ class _MapPageState extends State<MapPage> with TickerProviderStateMixin, Widget
                   secondary: const Icon(Icons.grid_on_rounded, color: Color(0xFFFFD54F)),
                   title: const Text('TKGM parselleri'),
                   subtitle: const Text(
-                    'Çevremdeki (~150 m) kadastro parsellerini gösterir. İnternet ister; '
+                    'Çevremdeki (~120 m) kadastro parsellerini gösterir. e-Devlet girişi ve internet ister; '
                     'bir kez gelen parseller telefonda saklanır.',
                     style: TextStyle(fontSize: 12, color: AppColors.textDim),
                   ),
                   value: on,
-                  onChanged: (v) => _tkgm.setEnabled(v, at: _here),
+                  onChanged: _toggleTkgm,
+                ),
+              ),
+              ValueListenableBuilder<bool>(
+                valueListenable: TkgmSession.instance.loggedIn,
+                builder: (_, inn, _) => ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: Icon(
+                    inn ? Icons.verified_user_rounded : Icons.login_rounded,
+                    color: inn ? AppColors.lime : AppColors.textDim,
+                  ),
+                  title: Text(inn ? 'TKGM oturumu açık' : 'TKGM girişi (e-Devlet)'),
+                  subtitle: Text(
+                    inn ? 'Parseller bu oturumla alınır.' : 'Parsel Sorgu artık e-Devlet girişi istiyor.',
+                    style: const TextStyle(fontSize: 12, color: AppColors.textDim),
+                  ),
+                  trailing: inn
+                      ? TextButton(onPressed: () => TkgmSession.instance.logout(), child: const Text('Çıkış'))
+                      : const Icon(Icons.chevron_right_rounded),
+                  onTap: inn
+                      ? null
+                      : () {
+                          Navigator.pop(ctx);
+                          _tkgmLogin();
+                        },
                 ),
               ),
             ],

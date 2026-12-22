@@ -60,7 +60,7 @@ class MapExportSummary {
 /// özgün koordinatlarıyla yazılır. TKGM parselleri TKGM_PARSEL /
 /// TKGM_ADA_PARSEL, saha noktaları NOKTA_* / NOKTA_ADI katmanlarına gider.
 /// [area] verilirse yalnızca o alana değen öğeler yazılır.
-({String dxf, MapExportSummary summary, int zone}) buildMapDxf({
+({String dxf, String dwgInput, MapExportSummary summary, int zone}) buildMapDxf({
   List<ExportDrawing> drawings = const [],
   List<TkgmParcel> parcels = const [],
   List<GeoPoint> points = const [],
@@ -163,7 +163,7 @@ class MapExportSummary {
     sum.points++;
   }
 
-  return (dxf: w.build(), summary: sum, zone: z);
+  return (dxf: w.build(), dwgInput: w.buildDwgInput(), summary: sum, zone: z);
 }
 
 int _pickZone(List<ExportDrawing> drawings, List<TkgmParcel> parcels, List<GeoPoint> points, ExportArea? area) {
@@ -243,10 +243,17 @@ double _area(List<(double, double)> r) {
 class _DxfWriter {
   final _layers = <String, int>{};
   final _ent = StringBuffer();
+
+  /// Aynı öğeler, DWG yazıcısının (sahadwgx) girdisi olarak.
+  final _dwg = StringBuffer();
+  final _layerIdx = <String, int>{'0': 0};
+  int _li(String layer) => _layerIdx[layer] ?? 0;
+  static String _t(String s) => s.replaceAll(RegExp(r'[\t\r\n]+'), ' ');
   var _minX = double.infinity, _minY = double.infinity, _maxX = -double.infinity, _maxY = -double.infinity;
 
   String layer(String name, int aci) {
     _layers.putIfAbsent(name, () => aci);
+    _layerIdx.putIfAbsent(name, () => _layerIdx.length);
     return name;
   }
 
@@ -285,6 +292,11 @@ class _DxfWriter {
     }
     _g(b, 0, 'SEQEND');
     _g(b, 8, layer);
+    _dwg.write('P\t${_li(layer)}\t${color ?? 256}\t${closed ? 1 : 0}\t${pts.length}');
+    for (final (x, y) in pts) {
+      _dwg.write('\t${_f(x)}\t${_f(y)}');
+    }
+    _dwg.write('\n');
   }
 
   /// [align]: MTEXT ekleme noktası (1 sol-üst … 5 orta … 7 sol-alt … 9).
@@ -321,6 +333,10 @@ class _DxfWriter {
       _g(b, 73, v73);
     }
     _ext(x, y);
+    _dwg.write(
+      'T\t${_li(layer)}\t${color ?? 256}\t${_f(x)}\t${_f(y)}\t${_f(z)}\t${_f(height > 0 ? height : 1.0)}'
+      '\t${_f(rotation)}\t${plain ? 0 : h72}\t${plain ? 0 : v73}\t${_t(text)}\n',
+    );
   }
 
   void point(String layer, double x, double y, double z) {
@@ -331,6 +347,18 @@ class _DxfWriter {
     _g(b, 20, y);
     _g(b, 30, z);
     _ext(x, y);
+    _dwg.write('O\t${_li(layer)}\t256\t${_f(x)}\t${_f(y)}\t${_f(z)}\n');
+  }
+
+  /// sahadwgx girdisi: kapsam, katmanlar (sırasıyla), öğeler.
+  String buildDwgInput() {
+    final b = StringBuffer();
+    if (_minX.isFinite) b.write('E\t${_f(_minX)}\t${_f(_minY)}\t${_f(_maxX)}\t${_f(_maxY)}\n');
+    for (final e in _layerIdx.entries) {
+      b.write('L\t${_t(e.key)}\t${_layers[e.key] ?? 7}\n');
+    }
+    b.write(_dwg);
+    return b.toString();
   }
 
   String build() {
@@ -396,23 +424,30 @@ class MapExportException implements Exception {
   String toString() => message;
 }
 
-/// DXF → DWG (AutoCAD 2000), telefonda LibreDWG dxf2dwg ile.
-Future<void> dxfToDwg(String dxf, String dwg) async {
+/// DWG yazar. Asıl yol: ACadSharp ile AutoCAD 2004 (AC1018) belgesi
+/// (tool/dwg/sahadwgx, libsahadwgx.so); AutoCAD 2004-2026, NetCAD, DWG
+/// FastView vb. uyarısız açar. O yoksa veya çalışmazsa LibreDWG yazıcısı
+/// (libsahadwgw.so, AC1015) yedek olarak denenir.
+Future<void> writeDwg(String input, String dwg) async {
   final dir = await NativeBridge.nativeLibDir();
-  final tool = dir == null ? null : File(p.join(dir, 'libdxf2dwg.so'));
-  if (tool == null || !await tool.exists()) {
-    throw MapExportException('DWG yazıcı bu sürümde yok; DXF olarak kaydedin.');
-  }
-  final ProcessResult r;
-  try {
-    r = await Process.run(tool.path, ['-y', '--as', 'r2000', '-o', dwg, dxf]).timeout(const Duration(minutes: 3));
-  } catch (e) {
-    throw MapExportException('DWG yazılamadı: $e');
-  }
+  if (dir == null) throw MapExportException('DWG yazıcı bu sürümde yok; DXF olarak kaydedin.');
   final out = File(dwg);
-  if (!await out.exists() || await out.length() < 100) {
-    throw MapExportException('DWG yazılamadı (çıkış kodu ${r.exitCode}); DXF olarak kaydedin.');
+  String? last;
+  for (final name in const ['libsahadwgx.so', 'libsahadwgw.so']) {
+    final tool = File(p.join(dir, name));
+    if (!await tool.exists()) continue;
+    try {
+      if (await out.exists()) await out.delete();
+      final r = await Process.run(tool.path, [input, dwg]).timeout(const Duration(minutes: 3));
+      if (r.exitCode == 0 && await out.exists() && await out.length() >= 100) return;
+      last = 'çıkış kodu ${r.exitCode}';
+    } catch (e) {
+      last = '$e';
+    }
   }
+  throw MapExportException(
+    last == null ? 'DWG yazıcı bu sürümde yok; DXF olarak kaydedin.' : 'DWG yazılamadı ($last); DXF olarak kaydedin.',
+  );
 }
 
 /// Dosyayı oluşturur. Döner: geçici dosya ve özet.
@@ -429,11 +464,19 @@ Future<({File file, MapExportSummary summary})> writeMapExport({
   final dir = await getTemporaryDirectory();
   final stamp = DateTime.now().toIso8601String().substring(0, 16).replaceAll(RegExp('[:T-]'), '');
   final safe = baseName.replaceAll(RegExp(r'[^\w\-ğüşöçıİĞÜŞÖÇ]+'), '_');
-  final dxf = File(p.join(dir.path, '${safe}_$stamp.dxf'));
-  await dxf.writeAsBytes(encodeCp1254(res.dxf));
-  if (format == MapExportFormat.dxf) return (file: dxf, summary: res.summary);
+  if (format == MapExportFormat.dxf) {
+    final dxf = File(p.join(dir.path, '${safe}_$stamp.dxf'));
+    await dxf.writeAsBytes(encodeCp1254(res.dxf));
+    return (file: dxf, summary: res.summary);
+  }
+  final input = File(p.join(dir.path, '${safe}_$stamp.sdwi'));
+  await input.writeAsString(res.dwgInput); // UTF-8
   final dwg = File(p.join(dir.path, '${safe}_$stamp.dwg'));
-  await dxfToDwg(dxf.path, dwg.path);
+  try {
+    await writeDwg(input.path, dwg.path);
+  } finally {
+    if (await input.exists()) await input.delete();
+  }
   return (file: dwg, summary: res.summary);
 }
 
