@@ -80,6 +80,10 @@ class CadDrawing {
   final List<CadText> texts;
   final List<CadMark> marks;
 
+  /// Çizimde 3B yüzey, katı ya da kalınlıklı (yükseltilmiş) öğe var mı?
+  /// 3B görünüm bunları gösterir; harita yalnız izdüşümü kullanır.
+  bool has3d = false;
+
   /// Çizim sınırları (öğelerden hesaplanır; $EXTMIN/$EXTMAX'e güvenilmez).
   double minX = double.infinity, minY = double.infinity;
   double maxX = double.negativeInfinity, maxY = double.negativeInfinity;
@@ -359,6 +363,15 @@ class _Tf {
 }
 
 CadDrawing parseDxf(String text) {
+  final (codes, vals) = dxfPairs(text);
+  return _parsePairs(codes, vals);
+}
+
+/// Dosyanın grup kodu / değer çiftleri (3B sahne okuyucusu da kullanır).
+(List<int>, List<Object>) cadPairs(Uint8List bytes) =>
+    isSahaDwgStream(bytes) ? sahaDwgPairs(bytes) : dxfPairs(decodeDxfText(bytes));
+
+(List<int>, List<Object>) dxfPairs(String text) {
   final lines = const LineSplitter().convert(text);
   final codes = <int>[];
   final vals = <Object>[];
@@ -369,7 +382,7 @@ CadDrawing parseDxf(String text) {
     codes.add(code);
     vals.add(lines[i + 1]);
   }
-  return _parsePairs(codes, vals);
+  return (codes, vals);
 }
 
 double _dbl(Object v, [double def = 0]) {
@@ -483,6 +496,11 @@ bool isSahaDwgStream(Uint8List b) => b.length >= 10 && ascii.decode(b.sublist(0,
 
 /// sahadwg akışı: "SAHADWG1", sonra (u16 kod, u8 tür, değer)*, 0xFFFF.
 CadDrawing parseSahaDwgStream(Uint8List b) {
+  final (codes, vals) = sahaDwgPairs(b);
+  return _parsePairs(codes, vals);
+}
+
+(List<int>, List<Object>) sahaDwgPairs(Uint8List b) {
   final bd = ByteData.sublistView(b);
   final codes = <int>[];
   final vals = <Object>[];
@@ -530,12 +548,19 @@ CadDrawing parseSahaDwgStream(Uint8List b) {
         }
         vals.add(s);
         p += len;
+      case 3:
+        if (p + 4 > n) throw DxfException('DWG okuma çıktısı eksik.');
+        final len = bd.getUint32(p, Endian.little);
+        p += 4;
+        if (p + len > n) throw DxfException('DWG okuma çıktısı eksik.');
+        vals.add(Uint8List.sublistView(b, p, p + len));
+        p += len;
       default:
         throw DxfException('DWG okuma çıktısı bozuk.');
     }
     codes.add(code);
   }
-  return _parsePairs(codes, vals);
+  return (codes, vals);
 }
 
 bool _same(String s, Uint8List b, int p) {
@@ -597,6 +622,15 @@ class _Builder {
     return l;
   }
 
+  static bool _is3d(_Ent e) => switch (e.type) {
+    '3DSOLID' || 'BODY' || 'MESH' || 'SURFACE' => true,
+    'EXTRUDEDSURFACE' || 'LOFTEDSURFACE' || 'REVOLVEDSURFACE' || 'SWEPTSURFACE' || 'PLANESURFACE' => true,
+    'POLYLINE' => (e.integer(70) & (16 | 64)) != 0 || e.num(39) != 0,
+    '3DFACE' => [30, 31, 32, 33].any((c) => (e.num(c) - e.num(30)).abs() > 1e-6),
+    'LINE' || 'LWPOLYLINE' || 'CIRCLE' || 'ARC' || 'SOLID' || 'TRACE' => e.has(39) && e.num(39) != 0,
+    _ => false,
+  };
+
   void finish() {
     // Hiç öğesi olmayan katmanları listeden çıkar.
     d.layers.removeWhere((_, l) => l.count == 0);
@@ -605,6 +639,7 @@ class _Builder {
   /// [inhLayer]/[inhColor]: blok içinde "0" katmanı ve ByBlock renk için.
   void entity(_Ent e, _Tf tf, String? inhLayer, int depth, int? inhColor) {
     if (e.integer(60) == 1) return; // görünmez öğe
+    if (!d.has3d) d.has3d = _is3d(e);
     var layerName = e.str(8)?.trim() ?? '0';
     if (inhLayer != null && layerName == '0') layerName = inhLayer;
     final layer = _layer(layerName, e.type);

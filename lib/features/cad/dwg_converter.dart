@@ -33,12 +33,13 @@ class DwgConverter {
 
   /// DWG'yi okur; okunacak dosyanın yolunu döner ([base] + `.sdw` doğrudan
   /// okumada, `.dxf` yedek çeviride). Her ikisi de `parseDxfBytes` ile açılır.
-  static Future<String> read(String dwg, String base) async {
+  /// [threeD]: 3B görünüm için yükseklik ve katı verisi de okunur.
+  static Future<String> read(String dwg, String base, {bool threeD = false}) async {
     final direct = await _tool('libsahadwg.so');
     if (direct != null) {
       final out = '$base.sdw';
       try {
-        final code = await _run(direct, [dwg, out], const Duration(seconds: 60));
+        final code = await _run(direct, [if (threeD) '--3d', dwg, out], const Duration(seconds: 60));
         final f = File(out);
         if (code == 0 && await f.exists() && await f.length() > 16) return out;
         if (await f.exists()) await f.delete();

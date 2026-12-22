@@ -179,7 +179,13 @@ class DrawingController {
       fitRequest.value = (bounds: o.bounds, auto: false);
       return;
     }
-    final geo = await DrawingRepository.instance.load(d);
+    final GeoDrawing geo;
+    try {
+      geo = await DrawingRepository.instance.load(d);
+    } catch (e) {
+      error.value = '${d.name}: $e';
+      return;
+    }
     fitRequest.value = (bounds: LatLngBounds(LatLng(geo.south, geo.west), LatLng(geo.north, geo.east)), auto: false);
   }
 }
