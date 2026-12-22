@@ -174,7 +174,7 @@ void exportTests() {
 
   test('proje çizimi özgün koordinatıyla ve gizli katman hariç yazılır', () {
     final src = parseDxf(_sampleDrawing);
-    final geo = georeference(src, 33);
+    final geo = georeference(src, zoneHint: 33);
     final hidden = {geo.layers.indexWhere((l) => l.name == 'GIZLI')};
     final res = buildMapDxf(drawings: [ExportDrawing('örnek', geo, hidden)]);
     final d = parseDxfBytes(Uint8List.fromList(encodeCp1254(res.dxf)));

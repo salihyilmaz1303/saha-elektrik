@@ -117,10 +117,11 @@ void main() {
 
   group('Haritaya oturtma', () {
     late GeoDrawing g;
-    setUpAll(() => g = georeference(parseDxfBytes(cp1254(sample)), 33));
+    setUpAll(() => g = georeference(parseDxfBytes(cp1254(sample)), zoneHint: 33));
 
     test('ITRF96 → WGS84 konumu', () {
-      expect(g.kind, CadGeoKind.tm);
+      expect(g.crs.choice, const CrsChoice(CrsSystem.itrf96Tm3, 33));
+      expect(g.crs.swap, isFalse);
       final ll = Crs.fromTm(e0, n0, 33);
       expect(g.south, closeTo(ll.lat, 1e-4));
       expect(g.west, closeTo(ll.lon, 1e-4));
@@ -151,14 +152,14 @@ void main() {
           'EOF',
         ]),
       );
-      expect(detectGeoKind(d), CadGeoKind.tmSwapped);
+      expect(detectCrs(d, zoneHint: 33).swap, isTrue);
     });
 
     test('yerel çizim reddedilir', () {
       final d = parseDxf(
         dxf([0, 'SECTION', 2, 'ENTITIES', 0, 'LINE', 8, '0', 10, 0, 20, 0, 11, 10, 21, 10, 0, 'ENDSEC', 0, 'EOF']),
       );
-      expect(() => georeference(d, 33), throwsA(isA<GeoReferenceException>()));
+      expect(() => georeference(d, zoneHint: 33), throwsA(isA<GeoReferenceException>()));
     });
 
     test('parsel alanı ve çevresi', () {

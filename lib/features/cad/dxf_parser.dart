@@ -68,8 +68,13 @@ class CadDrawing {
     required this.shapes,
     required this.texts,
     required this.marks,
+    this.crsHint,
   });
   final String version;
+
+  /// Dosyanın bildirdiği koordinat sistemi ([CrsChoice.encode] biçiminde),
+  /// ör. NCZ'nin projeksiyon kaydı.
+  final String? crsHint;
   final Map<String, CadLayer> layers;
   final List<CadShape> shapes;
   final List<CadText> texts;

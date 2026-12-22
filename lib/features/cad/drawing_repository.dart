@@ -23,6 +23,7 @@ class Drawing {
     required this.path,
     required this.format,
     required this.zone,
+    this.crs,
     this.sourcePath,
     this.visible = true,
     Set<String>? hiddenLayers,
@@ -44,8 +45,11 @@ class Drawing {
   /// 'dwg', 'dxf', 'ncz', 'nca' veya 'ncn'.
   final String format;
 
-  /// ITRF96 3° dilim orta meridyeni.
+  /// ITRF96 3° dilim orta meridyeni (kendiliğinden tanımada öneri).
   int zone;
+
+  /// Elle seçilen koordinat sistemi ([CrsChoice.encode]); null: kendiliğinden.
+  String? crs;
   bool visible;
   Set<String> hiddenLayers;
   final DateTime createdAt;
@@ -57,6 +61,7 @@ class Drawing {
     'path': path,
     'format': format,
     'tm_zone': zone,
+    'crs': crs,
     'source_path': sourcePath,
     'visible': visible ? 1 : 0,
     'hidden_layers': jsonEncode(hiddenLayers.toList()),
@@ -75,6 +80,7 @@ class Drawing {
       path: m['path'] as String,
       format: m['format'] as String,
       zone: (m['tm_zone'] as int?) ?? 33,
+      crs: m['crs'] as String?,
       sourcePath: m['source_path'] as String?,
       visible: ((m['visible'] as int?) ?? 1) == 1,
       hiddenLayers: hidden,
@@ -127,11 +133,14 @@ class DrawingRepository {
   }
 
   /// Dosyayı uygulama klasörüne alır, DWG ise doğrudan okur ve okuyup
-  /// doğrular. [zone] null ise çizimin konumuna göre seçilir.
+  /// doğrular. Koordinat sistemi [crs] verilmezse kendiliğinden bulunur
+  /// ([zone]: işin dilimi, yoksa [gps]'e en yakın dilim).
   Future<(Drawing, GeoDrawing)> import({
     required int projectId,
     required String sourceFile,
-    required int zone,
+    int? zone,
+    String? crs,
+    ({double lat, double lon})? gps,
     String? displayName,
   }) async {
     final base = p.basename(sourceFile);
@@ -161,7 +170,7 @@ class DrawingRepository {
 
     final GeoDrawing geo;
     try {
-      geo = await _read(dxf, zone);
+      geo = await _read(dxf, (zone: zone, crs: crs, gps: gps));
     } catch (e) {
       for (final f in {src, dxf}) {
         try {
@@ -177,7 +186,8 @@ class DrawingRepository {
       path: dxf,
       sourcePath: src,
       format: ext.substring(1),
-      zone: zone,
+      zone: geo.zone,
+      crs: crs,
       // CAD'de kapalı katmanlar haritada da gizli başlar.
       hiddenLayers: {
         for (final l in geo.layers)
@@ -185,14 +195,19 @@ class DrawingRepository {
       },
     );
     d.id = await _db.insert('layers', d.toMap());
-    _cache['${d.path}|$zone'] = geo;
+    _cache[_key(d.path, (zone: d.zone, crs: crs, gps: null))] = geo;
     revision.value++;
     return (d, geo);
   }
 
   /// Dosyayı işe bağlamadan okur (WhatsApp'tan "Birlikte aç"). Hiçbir şey
   /// kaydedilmez; DWG'nin okuma çıktısı geçici klasöre yazılır.
-  Future<(Drawing, GeoDrawing)> readQuick(String file, int zone) async {
+  Future<(Drawing, GeoDrawing)> readQuick(
+    String file, {
+    int? zone,
+    String? crs,
+    ({double lat, double lon})? gps,
+  }) async {
     final base = p.basename(file);
     final ext = p.extension(base).toLowerCase();
     if (!drawingExtensions.contains(ext)) {
@@ -206,7 +221,7 @@ class DrawingRepository {
       path = await DwgConverter.read(file, p.join(dir.path, p.basenameWithoutExtension(base)));
       _cache.removeWhere((k, _) => k.startsWith('$path|')); // aynı adla yeni dosya
     }
-    final geo = await _read(path, zone);
+    final geo = await _read(path, (zone: zone, crs: crs, gps: gps));
     final d = Drawing(
       id: -1,
       projectId: 0,
@@ -214,7 +229,8 @@ class DrawingRepository {
       path: path,
       sourcePath: file,
       format: ext.substring(1),
-      zone: zone,
+      zone: geo.zone,
+      crs: crs,
       hiddenLayers: {
         for (final l in geo.layers)
           if (l.offInCad) l.name,
@@ -224,17 +240,22 @@ class DrawingRepository {
   }
 
   /// Çizimi okur (önbellekten ya da ayrı isolate'te).
-  Future<GeoDrawing> load(Drawing d) => _read(d.path, d.zone);
+  Future<GeoDrawing> load(Drawing d) => _read(d.path, _reqOf(d));
 
-  GeoDrawing? cached(Drawing d) => _cache['${d.path}|${d.zone}'];
+  GeoDrawing? cached(Drawing d) => _cache[_key(d.path, _reqOf(d))];
 
-  Future<GeoDrawing> _read(String path, int zone) async {
-    final key = '$path|$zone';
+  static CrsRequest _reqOf(Drawing d) => (zone: d.zone, crs: d.crs, gps: null);
+
+  static String _key(String path, CrsRequest r) =>
+      '$path|${r.zone ?? '-'}|${r.crs ?? 'auto'}|${r.zone == null && r.gps != null ? '${r.gps!.lat.toStringAsFixed(2)},${r.gps!.lon.toStringAsFixed(2)}' : ''}';
+
+  Future<GeoDrawing> _read(String path, CrsRequest req) async {
+    final key = _key(path, req);
     final hit = _cache[key];
     if (hit != null) return hit;
     final bytes = await File(path).readAsBytes();
     final ext = p.extension(path).toLowerCase();
-    final geo = await Isolate.run(() => _parse(bytes, zone, ext));
+    final geo = await Isolate.run(() => _parse(bytes, req, ext));
     _cache[key] = geo;
     return geo;
   }
@@ -264,7 +285,16 @@ CadDrawing readCadBytes(Uint8List bytes, String ext) {
   return parseDxfBytes(bytes);
 }
 
-GeoDrawing _parse(Uint8List bytes, int zone, String ext) {
+/// Koordinat sistemi isteği: elle seçim ([crs]) ya da tanıma ipuçları.
+typedef CrsRequest = ({int? zone, String? crs, ({double lat, double lon})? gps});
+
+GeoDrawing _parse(Uint8List bytes, CrsRequest req, String ext) {
   final d = readCadBytes(bytes, ext);
-  return georeference(d, zone);
+  return georeference(
+    d,
+    forced: CrsChoice.decode(req.crs),
+    zoneHint: req.zone,
+    gpsLat: req.gps?.lat,
+    gpsLon: req.gps?.lon,
+  );
 }
