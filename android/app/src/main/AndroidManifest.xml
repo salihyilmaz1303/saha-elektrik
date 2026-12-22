@@ -90,6 +90,30 @@
                 <data android:pathPattern=".*\\.NCA"/>
                 <data android:pathPattern=".*\\.ncn"/>
                 <data android:pathPattern=".*\\.NCN"/>
+                <data android:pathPattern=".*\\.kml"/>
+                <data android:pathPattern=".*\\.KML"/>
+                <data android:pathPattern=".*\\.kmz"/>
+                <data android:pathPattern=".*\\.KMZ"/>
+                <data android:pathPattern=".*\\.gpx"/>
+                <data android:pathPattern=".*\\.GPX"/>
+                <data android:pathPattern=".*\\.geojson"/>
+                <data android:pathPattern=".*\\.GEOJSON"/>
+                <data android:pathPattern=".*\\.shp"/>
+                <data android:pathPattern=".*\\.SHP"/>
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <data android:scheme="file"/>
+                <data android:scheme="content"/>
+                <data android:mimeType="application/vnd.google-earth.kml+xml"/>
+                <data android:mimeType="application/vnd.google-earth.kmz"/>
+                <data android:mimeType="application/gpx+xml"/>
+                <data android:mimeType="application/geo+json"/>
+                <data android:mimeType="image/vnd.dwg"/>
+                <data android:mimeType="image/vnd.dxf"/>
+                <data android:mimeType="application/acad"/>
+                <data android:mimeType="application/dxf"/>
             </intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>

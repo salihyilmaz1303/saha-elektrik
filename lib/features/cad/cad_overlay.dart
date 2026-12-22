@@ -58,7 +58,7 @@ class DrawingOverlay extends MapOverlay {
     final hit = hitTestShape(geo, hidden, wx, wy, scale);
     if (hit == null) return false;
     DrawingController.instance.selection.value = (drawing.id!, hit);
-    showShapeInfoSheet(context, drawing, geo, hit).whenComplete(() {
+    showShapeInfoSheet(context, drawing, geo, hit, at: point).whenComplete(() {
       final s = DrawingController.instance.selection;
       if (s.value == (drawing.id!, hit)) s.value = null;
     });
@@ -144,7 +144,10 @@ class DrawingController {
     for (final id in _shown.keys.toList()) {
       final o = _shown[id]!;
       final d = want[id];
-      if (d == null || d.zone != o.drawing.zone || !setEquals(d.hiddenLayers, o.drawing.hiddenLayers)) {
+      if (d == null ||
+          d.zone != o.drawing.zone ||
+          d.crs != o.drawing.crs ||
+          !setEquals(d.hiddenLayers, o.drawing.hiddenLayers)) {
         MapOverlays.remove(o.id);
         _shown.remove(id);
       }

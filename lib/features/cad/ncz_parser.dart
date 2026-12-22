@@ -114,6 +114,7 @@ CadDrawing parseNcz(Uint8List bytes) {
     shapes: shapes,
     texts: texts,
     marks: marks,
+    crsHint: meta.crs,
   );
   d.computeBounds();
   if (d.isEmpty) throw DxfException('NetCAD çiziminde gösterilebilir öğe bulunamadı.');
@@ -242,6 +243,9 @@ class _Meta {
   final layerColors = <int>[];
   String version = '';
 
+  /// MPROJ kaydından koordinat sistemi ("itrf96Tm3:33" biçiminde).
+  String? crs;
+
   String layerName(int code) {
     for (final i in [code, code - 1]) {
       if (i >= 0 && i < layerNames.length) return layerNames[i];
@@ -281,6 +285,9 @@ class _Meta {
         }
       case 28:
         final name = c.text(base + 6, c.u8(base + 5));
+        if (name == 'MPROJ' && base + 21 < c.size) {
+          crs = nczProjection(c.u8(base + 16), c.u8(base + 17), c.u8(base + 21));
+        }
         if (name == 'LEX.ST2' && base + 20 < c.size) {
           final count = c.u8(base + 20);
           for (var i = 0; i < count; i++) {
@@ -291,6 +298,27 @@ class _Meta {
         }
     }
   }
+}
+
+/// NetCAD MPROJ: projeksiyon (1 coğrafi, 2 = 6°, 3 = 3°), datum (0 WGS84,
+/// 1 ITRF, 4 ED50, 254 ED50-HGK) ve dilim (orta meridyen ya da UTM dilimi).
+/// Dilim tanınmazsa yalnız sistem yazılır ("ed50Tm3").
+String? nczProjection(int proj, int datum, int zone) {
+  final ed50 = datum == 4 || datum == 254;
+  switch (proj) {
+    case 1:
+      return 'geographic:0';
+    case 2:
+      final sys = ed50 ? 'utmEd50' : 'utmWgs84';
+      if (zone >= 35 && zone <= 38) return '$sys:$zone';
+      if (const [27, 33, 39, 45].contains(zone)) return '$sys:${(zone + 183) ~/ 6}';
+      return sys;
+    case 3:
+      final sys = ed50 ? 'ed50Tm3' : 'itrf96Tm3';
+      if (zone >= 27 && zone <= 45 && zone % 3 == 0) return '$sys:$zone';
+      return sys;
+  }
+  return null;
 }
 
 int _argb(int r, int g, int b) => 0xFF000000 | (r << 16) | (g << 8) | b;

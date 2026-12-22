@@ -22,7 +22,7 @@ class AppDatabase {
     final dir = await getDatabasesPath();
     _db = await openDatabase(
       p.join(dir, 'saha_elektrik.db'),
-      version: 3,
+      version: 4,
       onConfigure: (db) => db.execute('PRAGMA foreign_keys = ON'),
       onCreate: (db, v) async {
         final b = db.batch();
@@ -96,7 +96,8 @@ class AppDatabase {
             created_at INTEGER NOT NULL,
             source_path TEXT,
             visible INTEGER NOT NULL DEFAULT 1,
-            hidden_layers TEXT
+            hidden_layers TEXT,
+            crs TEXT
           )''');
         b.execute('CREATE INDEX idx_layers_project ON layers(project_id)');
         b.execute('CREATE INDEX idx_notes_project ON notes(project_id)');
@@ -120,6 +121,10 @@ class AppDatabase {
           await db.execute('ALTER TABLE layers ADD COLUMN visible INTEGER NOT NULL DEFAULT 1');
           await db.execute('ALTER TABLE layers ADD COLUMN hidden_layers TEXT');
           await db.execute('CREATE INDEX IF NOT EXISTS idx_layers_project ON layers(project_id)');
+        }
+        if (from < 4) {
+          // Çizimin elle seçilen koordinat sistemi (ED50, UTM…); boşsa kendiliğinden.
+          await db.execute('ALTER TABLE layers ADD COLUMN crs TEXT');
         }
       },
     );
