@@ -168,7 +168,7 @@ Future<bool> _checkExt(BuildContext context, String path) async {
     await _error(
       context,
       'Bu dosya açılamaz',
-      'Yalnızca $drawingExtensionsText dosyaları açılabilir.\n(${p.basename(path)})',
+      '${unsupportedFormats[ext] ?? 'Yalnızca $drawingExtensionsText dosyaları açılabilir.'}\n(${p.basename(path)})',
     );
   }
   return false;

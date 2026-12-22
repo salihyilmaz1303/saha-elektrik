@@ -11,6 +11,7 @@ import '../../core/db/app_database.dart';
 import 'cad_geo.dart';
 import 'dwg_converter.dart';
 import 'dxf_parser.dart';
+import 'gis_parsers.dart';
 import 'ncn_parser.dart';
 import 'ncz_parser.dart';
 
@@ -269,12 +270,38 @@ class DrawingRepository {
 }
 
 /// Eklenebilen çizim dosyaları.
-const drawingExtensions = {'.dwg', '.dxf', '.ncz', '.nca', '.ncn'};
-const drawingExtensionsText = '.dwg, .dxf, .ncz ve .ncn';
+const drawingExtensions = {
+  '.dwg', '.dxf', '.ncz', '.nca', '.ncn', //
+  '.kml', '.kmz', '.geojson', '.json', '.gpx', '.shp', //
+  '.csv', '.txt', '.xyz',
+};
+const drawingExtensionsText =
+    'DWG, DXF, NetCAD (NCZ/NCN), KML/KMZ, GeoJSON, GPX, Shapefile (SHP) ve nokta listesi (CSV/TXT/XYZ)';
+
+/// Açılamayan bilinen biçimler: neden açılamadığı.
+const unsupportedFormats = {
+  '.dgn': 'MicroStation DGN kapalı/karmaşık bir biçim; MicroStation ya da NetCAD\'de DXF/DWG olarak kaydedin.',
+  '.skp': 'SketchUp dosyası kapalı biçim; SketchUp\'tan DWG/DXF olarak dışa aktarın.',
+  '.rvt': 'Revit dosyası kapalı biçim; Revit\'ten DWG ya da IFC olarak dışa aktarın.',
+  '.pln': 'ArchiCAD dosyası kapalı biçim; ArchiCAD\'den DWG ya da IFC olarak dışa aktarın.',
+  '.3dm': 'Rhino dosyası desteklenmiyor; DWG/DXF olarak dışa aktarın.',
+  '.pdf': 'PDF çizim değil, görüntüdür; aslı (DWG/DXF/NCZ) gerekir.',
+  '.ncl': 'NetCAD kütüphane dosyası çizim içermez.',
+};
 
 /// Dosyayı türüne göre okur (DWG doğrudan okuyucu çıktısı DXF yolundan).
 CadDrawing readCadBytes(Uint8List bytes, String ext) {
   switch (ext) {
+    case '.kml' || '.kmz':
+      return parseKml(bytes);
+    case '.gpx':
+      return parseGpx(bytes);
+    case '.geojson' || '.json':
+      return parseGeoJson(bytes);
+    case '.shp':
+      return parseShp(bytes);
+    case '.csv' || '.txt' || '.xyz':
+      return parseNcn(bytes);
     case '.ncz' || '.nca':
       return parseNcz(bytes);
     case '.ncn':
