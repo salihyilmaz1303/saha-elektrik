@@ -144,7 +144,10 @@ class DrawingController {
     for (final id in _shown.keys.toList()) {
       final o = _shown[id]!;
       final d = want[id];
-      if (d == null || d.zone != o.drawing.zone || !setEquals(d.hiddenLayers, o.drawing.hiddenLayers)) {
+      if (d == null ||
+          d.zone != o.drawing.zone ||
+          d.crs != o.drawing.crs ||
+          !setEquals(d.hiddenLayers, o.drawing.hiddenLayers)) {
         MapOverlays.remove(o.id);
         _shown.remove(id);
       }

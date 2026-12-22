@@ -21,6 +21,13 @@ bool _north(double v) => v > 3.9e6 && v < 4.8e6;
 
 final _sep = RegExp(r'[\s,;]+');
 
+/// İki değer bir koordinat çiftine benziyor mu (TM ya da enlem/boylam)?
+bool _pair(double a, double b) =>
+    (_east(a) && _north(b)) ||
+    (_north(a) && _east(b)) ||
+    (a > 25 && a < 46 && b > 35 && b < 43) ||
+    (b > 25 && b < 46 && a > 35 && a < 43);
+
 /// Metin, nokta dosyasına benziyor mu? (İlk satırların çoğu "ad sayı sayı".)
 bool looksLikePointText(Uint8List b) {
   if (b.isEmpty) return false;
@@ -49,7 +56,9 @@ CadDrawing parseNcn(Uint8List bytes) {
     final r = _row(line);
     if (r != null) rows.add(r);
   }
-  if (rows.isEmpty) throw DxfException('NCN dosyasında koordinatlı nokta bulunamadı.');
+  if (rows.isEmpty) {
+    throw DxfException('Nokta dosyasında koordinatlı nokta bulunamadı (satır biçimi: ad Y X [Z] [kod]).');
+  }
 
   // Sıra: çoğunluk (doğu, kuzey) mu (kuzey, doğu) mu? Belirsizse NetCAD
   // düzeni (Y, X = doğu, kuzey).
@@ -59,6 +68,9 @@ CadDrawing parseNcn(Uint8List bytes) {
     if (_north(r.a) && _east(r.b)) ne++;
   }
   final swap = ne > en;
+  // Enlem/boylam dosyasında işaret boyutları dereceye çevrilir.
+  final deg = rows.where((r) => r.a.abs() <= 180 && r.b.abs() <= 180).length * 2 > rows.length;
+  final u = deg ? 1 / 111320 : 1.0;
 
   final layers = <String, CadLayer>{};
   final shapes = <CadShape>[];
@@ -73,11 +85,11 @@ CadDrawing parseNcn(Uint8List bytes) {
     l.count++;
     final name = r.name.isEmpty ? '${i + 1}' : r.name;
     marks.add(CadMark(layerName, x, y, name));
-    const s = 0.4;
+    final s = 0.4 * u;
     shapes.add(
       CadShape(layerName, color, Float64List.fromList([x - s, y, x + s, y, x, y, x, y - s, x, y + s]), type: 'POINT'),
     );
-    texts.add(CadText(layerName, color, x + 0.5, y + 0.3, 0.8, 0, name, align: 7));
+    texts.add(CadText(layerName, color, x + 0.5 * u, y + 0.3 * u, 0.8 * u, 0, name, align: 7));
   }
   final d = CadDrawing(version: 'NCN', layers: layers, shapes: shapes, texts: texts, marks: marks);
   d.computeBounds();
@@ -100,7 +112,16 @@ _Row? _row(String line) {
   var i = 0;
   var name = '';
   // İlk alan sayı değilse ya da ardından iki sayı daha geliyorsa ad kabul et.
-  if (num(parts[0]) == null || (parts.length >= 3 && num(parts[1]) != null && num(parts[2]) != null)) {
+  // "Y X Z" (adsız XYZ) satırında ilk iki değer koordinata benzer.
+  final n0 = num(parts[0]), n1 = parts.length > 1 ? num(parts[1]) : null, n2 = parts.length > 2 ? num(parts[2]) : null;
+  final xyz =
+      n0 != null &&
+      n1 != null &&
+      n2 != null &&
+      (parts.length == 3 || num(parts[3]) == null) &&
+      _pair(n0, n1) &&
+      !_pair(n1, n2);
+  if (!xyz && (n0 == null || (parts.length >= 3 && n1 != null && n2 != null))) {
     name = parts[0];
     i = 1;
   }

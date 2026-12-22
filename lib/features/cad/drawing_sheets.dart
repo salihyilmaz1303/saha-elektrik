@@ -24,9 +24,9 @@ import 'drawing_repository.dart';
 const _sheetShape = RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24)));
 
 /// Çizim (DWG/DXF/NCZ/NCN) ekleme akışı: dosya seç → iş seç (yoksa dosya
-/// adıyla yeni iş) → DOM → oku → haritada aç. Eklendiyse true döner.
-/// [zoneHint]: iş DOM'u yoksa önerilecek dilim (ör. hızlı açmada seçilen).
-Future<bool> importDrawingFlow(BuildContext context, {String? file, int? projectId, int? zoneHint}) async {
+/// adıyla yeni iş) → oku (koordinat sistemi kendiliğinden) → haritada aç.
+/// Eklendiyse true döner. [zoneHint]/[crs]: hızlı açmada bulunan / seçilen.
+Future<bool> importDrawingFlow(BuildContext context, {String? file, int? projectId, int? zoneHint, String? crs}) async {
   final messenger = ScaffoldMessenger.of(context);
   var path = file;
   if (path == null) {
@@ -72,22 +72,11 @@ Future<bool> importDrawingFlow(BuildContext context, {String? file, int? project
     project = await ProjectRepository.instance.get(pid);
   }
 
-  // DOM: işte kayıtlıysa o, değilse sor (öneri: GPS'in dilimi, yoksa 33).
-  var zone = project?.tmZone;
-  if (zone == null) {
-    final gps = LocationService.instance.position.value;
-    final suggestion = zoneHint ?? (gps == null ? 33 : Crs.autoZone(gps.longitude));
-    if (!context.mounted) return false;
-    zone = await showZonePicker(context, initial: suggestion);
-    if (zone == null) return false;
-  }
-
-  if (pid == null) {
-    pid = await ProjectRepository.instance.save(Project(name: baseName, tmZone: zone));
-  } else if (project != null && project.tmZone == null) {
-    project.tmZone = zone;
-    await ProjectRepository.instance.save(project);
-  }
+  // Koordinat sistemi kendiliğinden bulunur (çizimdeki bilgi → işin dilimi
+  // → GPS'e en yakın dilim); işin dilimi yoksa çizimden alınır.
+  final gps = LocationService.instance.position.value;
+  final zone = project?.tmZone ?? zoneHint;
+  pid ??= await ProjectRepository.instance.save(Project(name: baseName));
 
   if (!context.mounted) return false;
   try {
@@ -95,8 +84,19 @@ Future<bool> importDrawingFlow(BuildContext context, {String? file, int? project
     final (d, geo) = await withProgress(
       context,
       '${ext.substring(1).toUpperCase()} okunuyor',
-      () => DrawingRepository.instance.import(projectId: pid!, sourceFile: path!, zone: zone!),
+      () => DrawingRepository.instance.import(
+        projectId: pid!,
+        sourceFile: path!,
+        zone: zone,
+        crs: crs,
+        gps: gps == null ? null : (lat: gps.latitude, lon: gps.longitude),
+      ),
     );
+    final pr = await ProjectRepository.instance.get(pid);
+    if (pr != null && pr.tmZone == null) {
+      pr.tmZone = geo.zone;
+      await ProjectRepository.instance.save(pr);
+    }
     AppNav.showProjectOnMap(pid);
     DrawingController.instance.fitRequest.value = (
       bounds: LatLngBounds(LatLng(geo.south, geo.west), LatLng(geo.north, geo.east)),
@@ -112,15 +112,15 @@ Future<bool> importDrawingFlow(BuildContext context, {String? file, int? project
 
 /// Dosyayı işe bağlamadan haritada açar (WhatsApp / Dosyalar → "Birlikte
 /// aç"). Haritanın üstündeki çubuktan istenirse bir işe kaydedilir.
-Future<void> openDrawingQuick(BuildContext context, String path, {int? zone}) async {
+Future<void> openDrawingQuick(BuildContext context, String path, {int? zone, String? crs}) async {
   if (!await _checkExt(context, path)) return;
   if (!context.mounted) return;
   final messenger = ScaffoldMessenger.of(context);
-  // DOM: haritadaki işin dilimi, yoksa GPS'in dilimi, o da yoksa 33.
+  // Dilim önerisi: haritadaki işin dilimi, yoksa GPS'e en yakın dilim.
   final active = AppNav.mapProject.value;
   final project = active == null ? null : await ProjectRepository.instance.get(active);
   final gps = LocationService.instance.position.value;
-  final z = zone ?? project?.tmZone ?? (gps == null ? 33 : Crs.autoZone(gps.longitude));
+  final z = zone ?? project?.tmZone;
   if (!context.mounted) return;
   try {
     final watch = Stopwatch()..start();
@@ -128,7 +128,12 @@ Future<void> openDrawingQuick(BuildContext context, String path, {int? zone}) as
     final (d, geo) = await withProgress(
       context,
       '${ext.substring(1).toUpperCase()} okunuyor',
-      () => DrawingRepository.instance.readQuick(path, z),
+      () => DrawingRepository.instance.readQuick(
+        path,
+        zone: z,
+        crs: crs,
+        gps: gps == null ? null : (lat: gps.latitude, lon: gps.longitude),
+      ),
     );
     AppNav.tab.value = AppNav.mapTab;
     DrawingController.instance.showQuick(d, geo);
@@ -136,6 +141,12 @@ Future<void> openDrawingQuick(BuildContext context, String path, {int? zone}) as
   } catch (e) {
     if (context.mounted) await _error(context, 'Çizim açılamadı', '$e');
   }
+}
+
+/// "ITRF96 3° · DOM 33 (çizimdeki yazılar; Y/X ters)".
+String crsSummary(CrsFit f) {
+  final extra = [f.reason, if (f.adjustments.isNotEmpty) f.adjustments].where((e) => e.isNotEmpty).join('; ');
+  return extra.isEmpty ? f.choice.label : '${f.choice.label} ($extra)';
 }
 
 SnackBar _resultSnack(String name, GeoDrawing geo, Stopwatch watch) {
@@ -146,7 +157,7 @@ SnackBar _resultSnack(String name, GeoDrawing geo, Stopwatch watch) {
     margin: const EdgeInsets.fromLTRB(16, 0, 16, 150),
     content: Text(
       '$name: ${geo.shapes.length} çizgi, ${geo.texts.length} yazı, ${geo.layers.length} katman'
-      '${eq > 0 ? ', $eq direk/trafo vb.' : ''} ($secs sn)',
+      '${eq > 0 ? ', $eq direk/trafo vb.' : ''} ($secs sn)\n${crsSummary(geo.crs)}',
     ),
   );
 }
@@ -158,7 +169,7 @@ Future<bool> _checkExt(BuildContext context, String path) async {
     await _error(
       context,
       'Bu dosya açılamaz',
-      'Yalnızca $drawingExtensionsText dosyaları açılabilir.\n(${p.basename(path)})',
+      '${unsupportedFormats[ext] ?? 'Yalnızca $drawingExtensionsText dosyaları açılabilir.'}\n(${p.basename(path)})',
     );
   }
   return false;
@@ -204,7 +215,7 @@ Future<T> withProgress<T>(BuildContext context, String label, Future<T> Function
 }
 
 /// İşe kaydedilmemiş (hızlı açılmış) çizim için haritanın üstündeki çubuk:
-/// ad, DOM, Kaydet, Kapat.
+/// ad, koordinat sistemi, Kaydet, Kapat.
 class QuickDrawingBar extends StatelessWidget {
   const QuickDrawingBar({super.key});
 
@@ -243,15 +254,26 @@ class QuickDrawingBar extends StatelessWidget {
                   ),
                   TextButton(
                     onPressed: () async {
-                      final z = await showZonePicker(context, initial: q.drawing.zone);
-                      if (z == null || z == q.drawing.zone || !context.mounted) return;
-                      await openDrawingQuick(context, q.drawing.sourcePath!, zone: z);
+                      final v = await showCrsPicker(context, current: q.drawing.crs, detected: q.geo.crs);
+                      if (v == null || !context.mounted) return;
+                      final crs = v == 'auto' ? null : v;
+                      await openDrawingQuick(
+                        context,
+                        q.drawing.sourcePath!,
+                        zone: CrsChoice.decode(crs)?.system.isTm3 == true ? CrsChoice.decode(crs)!.zone : null,
+                        crs: crs,
+                      );
                     },
-                    child: Text('DOM ${q.drawing.zone}'),
+                    child: Text(q.geo.crs.choice.short),
                   ),
                   FilledButton(
                     onPressed: () async {
-                      final ok = await importDrawingFlow(context, file: q.drawing.sourcePath, zoneHint: q.drawing.zone);
+                      final ok = await importDrawingFlow(
+                        context,
+                        file: q.drawing.sourcePath,
+                        zoneHint: q.geo.zone,
+                        crs: q.drawing.crs,
+                      );
                       if (ok && c.quick.value == q) c.closeQuick();
                     },
                     child: const Text('Kaydet'),
@@ -319,48 +341,105 @@ class _ProjectChooser extends StatelessWidget {
   }
 }
 
-/// ITRF96 3° dilim orta meridyeni seçimi.
-Future<int?> showZonePicker(BuildContext context, {required int initial}) {
-  var sel = initial;
-  return showModalBottomSheet<int>(
+/// Koordinat sistemi seçimi. "auto" (kendiliğinden) ya da
+/// [CrsChoice.encode] döner; vazgeçilirse null.
+Future<String?> showCrsPicker(BuildContext context, {String? current, CrsFit? detected}) {
+  final cur = CrsChoice.decode(current);
+  var auto = cur == null;
+  var sys = cur?.system ?? detected?.choice.system ?? CrsSystem.itrf96Tm3;
+  var zone = cur?.zone ?? detected?.choice.zone ?? 33;
+  return showModalBottomSheet<String>(
     context: context,
     backgroundColor: AppColors.surface,
     showDragHandle: true,
+    isScrollControlled: true,
     shape: _sheetShape,
     builder: (ctx) => StatefulBuilder(
-      builder: (ctx, setState) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const Text('Çizimin dilimi (DOM)', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
-              const SizedBox(height: 4),
-              const Text(
-                'ITRF96 3° dilim orta meridyeni. Konya ve çevresi: 33. '
-                'Yanlış seçilirse çizim yüzlerce km öteye düşer; çizim ayarlarından değiştirebilirsiniz.',
-                style: TextStyle(color: AppColors.textDim, fontSize: 13),
-              ),
-              const SizedBox(height: 14),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  for (final z in Crs.zones)
-                    ChoiceChip(label: Text('$z'), selected: z == sel, onSelected: (_) => setState(() => sel = z)),
+      builder: (ctx, setState) {
+        final zones = sys.isUtm ? utmZones : (sys == CrsSystem.geographic ? const <int>[] : Crs.zones);
+        if (zones.isNotEmpty && !zones.contains(zone)) {
+          zone = sys.isUtm ? utmZoneFor(zone.toDouble()) : utmCentralMeridian(zone).clamp(27, 45);
+          if (!zones.contains(zone)) zone = zones[zones.length ~/ 2];
+        }
+        final choice = CrsChoice(sys, zone);
+        return SafeArea(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Text('Koordinat sistemi', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+                const SizedBox(height: 4),
+                if (detected != null)
+                  Text(
+                    'Şu an: ${crsSummary(detected)}',
+                    style: const TextStyle(color: AppColors.textDim, fontSize: 13),
+                  ),
+                const SizedBox(height: 8),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  value: auto,
+                  onChanged: (v) => setState(() => auto = v),
+                  title: const Text('Kendiliğinden bul'),
+                  subtitle: const Text(
+                    'Çizimdeki bilgi (DOM, ED50, UTM yazıları, NetCAD projeksiyonu), Y/X sırası, mm/cm birimi '
+                    've konumunuza göre seçilir.',
+                    style: TextStyle(fontSize: 12.5),
+                  ),
+                ),
+                if (!auto) ...[
+                  const SizedBox(height: 6),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final v in CrsSystem.values)
+                        ChoiceChip(
+                          label: Text(v.label),
+                          selected: v == sys,
+                          onSelected: (_) => setState(() => sys = v),
+                        ),
+                    ],
+                  ),
+                  if (zones.isNotEmpty) ...[
+                    const SizedBox(height: 14),
+                    Text(
+                      sys.isUtm ? 'UTM dilimi (35: 27°, 36: 33°, 37: 39°, 38: 45°)' : 'Dilim orta meridyeni (DOM)',
+                      style: const TextStyle(color: AppColors.textDim, fontSize: 13),
+                    ),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        for (final z in zones)
+                          ChoiceChip(
+                            label: Text('$z'),
+                            selected: z == zone,
+                            onSelected: (_) => setState(() => zone = z),
+                          ),
+                      ],
+                    ),
+                  ],
+                  const SizedBox(height: 10),
+                  const Text(
+                    'Y/X ters yazılmış, mm/cm biriminde ya da Y önünde dilim olan çizimler yine kendiliğinden düzeltilir. '
+                    'ED50 → WGS84 dönüşümü: EPSG 1784 (Türkiye, ±2 m).',
+                    style: TextStyle(color: AppColors.textDim, fontSize: 12),
+                  ),
                 ],
-              ),
-              const SizedBox(height: 16),
-              FilledButton.icon(
-                onPressed: () => Navigator.pop(ctx, sel),
-                icon: const Icon(Icons.check),
-                label: Text('DOM $sel ile devam'),
-              ),
-            ],
+                const SizedBox(height: 16),
+                FilledButton.icon(
+                  onPressed: () => Navigator.pop(ctx, auto ? 'auto' : choice.encode()),
+                  icon: const Icon(Icons.check),
+                  label: Text(auto ? 'Kendiliğinden bul' : '${choice.short} ile aç'),
+                ),
+              ],
+            ),
           ),
-        ),
-      ),
+        );
+      },
     ),
   );
 }
@@ -467,7 +546,7 @@ class DrawingTile extends StatelessWidget {
                         style: const TextStyle(fontWeight: FontWeight.w700),
                       ),
                       Text(
-                        '${d.format.toUpperCase()} · DOM ${d.zone} · ${fmtDate(d.createdAt)}'
+                        '${d.format.toUpperCase()} · ${DrawingRepository.instance.cached(d)?.crs.choice.short ?? 'DOM ${d.zone}'} · ${fmtDate(d.createdAt)}'
                         '${d.hiddenLayers.isEmpty ? '' : ' · ${d.hiddenLayers.length} katman gizli'}',
                         style: const TextStyle(color: AppColors.textDim, fontSize: 12),
                       ),
@@ -508,13 +587,20 @@ class DrawingTile extends StatelessWidget {
                   icon: const Icon(Icons.more_horiz_rounded, color: AppColors.textDim),
                   onSelected: (v) async {
                     switch (v) {
-                      case 'zone':
-                        final z = await showZonePicker(context, initial: d.zone);
-                        if (z != null && z != d.zone) {
-                          d.zone = z;
-                          await DrawingRepository.instance.update(d);
-                          await DrawingController.instance.fitTo(d);
-                        }
+                      case 'crs':
+                        final v = await showCrsPicker(
+                          context,
+                          current: d.crs,
+                          detected: DrawingRepository.instance.cached(d)?.crs,
+                        );
+                        if (v == null) return;
+                        final crs = v == 'auto' ? null : v;
+                        final c = CrsChoice.decode(crs);
+                        d.crs = crs;
+                        if (c != null && c.system.isTm3) d.zone = c.zone;
+                        await DrawingRepository.instance.update(d);
+                        await DrawingController.instance.sync();
+                        await DrawingController.instance.fitTo(d);
                       case 'rename':
                         if (!context.mounted) return;
                         final name = await _rename(context, d.name);
@@ -543,7 +629,7 @@ class DrawingTile extends StatelessWidget {
                     }
                   },
                   itemBuilder: (_) => const [
-                    PopupMenuItem(value: 'zone', child: Text('Dilimi (DOM) değiştir')),
+                    PopupMenuItem(value: 'crs', child: Text('Koordinat sistemi')),
                     PopupMenuItem(value: 'rename', child: Text('Adını değiştir')),
                     PopupMenuItem(value: 'delete', child: Text('Sil')),
                   ],
