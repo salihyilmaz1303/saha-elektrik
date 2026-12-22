@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    sahadwgx: haritadaki verileri ACadSharp ile DWG (AutoCAD 2004, AC1018) olarak yazar.
+    Android için NativeAOT ile linux-bionic-arm64 hedefine derlenir (tool/build_dwgx.sh).
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>disable</Nullable>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <AssemblyName>sahadwgx</AssemblyName>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="ACadSharp" Version="3.8.67" />
+    <!-- ACadSharp yansıma (reflection) kullanır; NativeAOT kırpmasın. -->
+    <TrimmerRootAssembly Include="ACadSharp" />
+  </ItemGroup>
+</Project>

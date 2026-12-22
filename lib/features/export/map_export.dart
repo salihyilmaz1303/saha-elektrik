@@ -244,7 +244,7 @@ class _DxfWriter {
   final _layers = <String, int>{};
   final _ent = StringBuffer();
 
-  /// Aynı öğeler, DWG yazıcısının (sahadwgw) girdisi olarak.
+  /// Aynı öğeler, DWG yazıcısının (sahadwgx) girdisi olarak.
   final _dwg = StringBuffer();
   final _layerIdx = <String, int>{'0': 0};
   int _li(String layer) => _layerIdx[layer] ?? 0;
@@ -350,7 +350,7 @@ class _DxfWriter {
     _dwg.write('O\t${_li(layer)}\t256\t${_f(x)}\t${_f(y)}\t${_f(z)}\n');
   }
 
-  /// sahadwgw girdisi: kapsam, katmanlar (sırasıyla), öğeler.
+  /// sahadwgx girdisi: kapsam, katmanlar (sırasıyla), öğeler.
   String buildDwgInput() {
     final b = StringBuffer();
     if (_minX.isFinite) b.write('E\t${_f(_minX)}\t${_f(_minY)}\t${_f(_maxX)}\t${_f(_maxY)}\n');
@@ -424,26 +424,30 @@ class MapExportException implements Exception {
   String toString() => message;
 }
 
-/// DWG yazar (AutoCAD 2000 / AC1015), telefonda LibreDWG ile: boş bir
-/// AutoCAD belgesi şablonu kurulur, öğeler ona eklenir (tool/dwg/sahadwgw.c).
-/// DXF'ten çevirmekten (dxf2dwg) daha sağlam: AutoCAD 2022 ve diğer CAD
-/// programlarının istediği tablo/sözlük/düzen nesneleri eksiksiz olur.
+/// DWG yazar. Asıl yol: ACadSharp ile AutoCAD 2004 (AC1018) belgesi
+/// (tool/dwg/sahadwgx, libsahadwgx.so); AutoCAD 2004-2026, NetCAD, DWG
+/// FastView vb. uyarısız açar. O yoksa veya çalışmazsa LibreDWG yazıcısı
+/// (libsahadwgw.so, AC1015) yedek olarak denenir.
 Future<void> writeDwg(String input, String dwg) async {
   final dir = await NativeBridge.nativeLibDir();
-  final tool = dir == null ? null : File(p.join(dir, 'libsahadwgw.so'));
-  if (tool == null || !await tool.exists()) {
-    throw MapExportException('DWG yazıcı bu sürümde yok; DXF olarak kaydedin.');
-  }
-  final ProcessResult r;
-  try {
-    r = await Process.run(tool.path, [input, dwg]).timeout(const Duration(minutes: 3));
-  } catch (e) {
-    throw MapExportException('DWG yazılamadı: $e');
-  }
+  if (dir == null) throw MapExportException('DWG yazıcı bu sürümde yok; DXF olarak kaydedin.');
   final out = File(dwg);
-  if (r.exitCode != 0 || !await out.exists() || await out.length() < 100) {
-    throw MapExportException('DWG yazılamadı (çıkış kodu ${r.exitCode}); DXF olarak kaydedin.');
+  String? last;
+  for (final name in const ['libsahadwgx.so', 'libsahadwgw.so']) {
+    final tool = File(p.join(dir, name));
+    if (!await tool.exists()) continue;
+    try {
+      if (await out.exists()) await out.delete();
+      final r = await Process.run(tool.path, [input, dwg]).timeout(const Duration(minutes: 3));
+      if (r.exitCode == 0 && await out.exists() && await out.length() >= 100) return;
+      last = 'çıkış kodu ${r.exitCode}';
+    } catch (e) {
+      last = '$e';
+    }
   }
+  throw MapExportException(
+    last == null ? 'DWG yazıcı bu sürümde yok; DXF olarak kaydedin.' : 'DWG yazılamadı ($last); DXF olarak kaydedin.',
+  );
 }
 
 /// Dosyayı oluşturur. Döner: geçici dosya ve özet.
