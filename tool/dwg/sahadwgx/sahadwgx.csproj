@@ -16,4 +16,9 @@
     <!-- ACadSharp yansıma (reflection) kullanır; NativeAOT kırpmasın. -->
     <TrimmerRootAssembly Include="ACadSharp" />
   </ItemGroup>
+  <!-- Android (NDK lld): sürüm betiğindeki _init/_fini bionic'te tanımsız; bağlayıcı bunu hata saymasın. -->
+  <ItemGroup Condition="'$(RuntimeIdentifier)' == 'linux-bionic-arm64'">
+    <LinkerArg Include="-Wl,--undefined-version" />
+    <LinkerArg Include="-Wl,-z,max-page-size=16384" />
+  </ItemGroup>
 </Project>
