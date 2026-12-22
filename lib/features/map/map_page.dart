@@ -19,6 +19,8 @@ import '../export/export_sheet.dart';
 import '../export/map_export.dart';
 import '../projects/models.dart';
 import '../projects/project_repository.dart';
+import '../route/route_service.dart';
+import '../route/route_ui.dart';
 import '../tkgm/tkgm_overlay.dart';
 import '../tkgm/tkgm_parcels.dart';
 import 'location_service.dart';
@@ -66,6 +68,7 @@ class _MapPageState extends State<MapPage> with TickerProviderStateMixin, Widget
     NativeBridge.init();
     _drawings.start();
     _tkgm.error.addListener(_onTkgmError);
+    _route.target.addListener(_onRoute);
     TkgmOverlay.bind();
     _tkgm.init().then((_) => _onPosition());
     _loadProjects();
@@ -74,6 +77,17 @@ class _MapPageState extends State<MapPage> with TickerProviderStateMixin, Widget
 
   final _drawings = DrawingController.instance;
   final _tkgm = TkgmController.instance;
+  final _route = RouteController.instance;
+  RoutePath? _shownPath;
+
+  /// Yeni rota gelince tamamını ekrana sığdırır.
+  void _onRoute() {
+    final path = _route.target.value?.path;
+    if (identical(path, _shownPath)) return;
+    _shownPath = path;
+    if (path == null || path.points.isEmpty || !_mapReady) return;
+    _fitBounds(LatLngBounds.fromPoints([...path.points, _route.target.value!.point]), bottom: 290);
+  }
 
   void _onTkgmError() {
     final e = _tkgm.error.value;
@@ -134,11 +148,11 @@ class _MapPageState extends State<MapPage> with TickerProviderStateMixin, Widget
     _fitBounds(r.bounds);
   }
 
-  void _fitBounds(LatLngBounds b) {
+  void _fitBounds(LatLngBounds b, {double bottom = 200}) {
     setState(() => _follow = false);
     final fit = CameraFit.bounds(
       bounds: b,
-      padding: const EdgeInsets.fromLTRB(40, 200, 70, 200),
+      padding: EdgeInsets.fromLTRB(40, 200, 70, bottom),
       maxZoom: 19,
     ).fit(_map.camera);
     _animateTo(fit.center, zoom: fit.zoom);
@@ -149,6 +163,8 @@ class _MapPageState extends State<MapPage> with TickerProviderStateMixin, Widget
     for (final o in MapOverlays.items.value.reversed) {
       if (o.handleTap(context, ll, scale)) return;
     }
+    // Boş yere dokunuldu: hedef iğnesi ve yol tarifi kartı.
+    _route.select(ll, _tmShort(Crs.toTm(ll.latitude, ll.longitude)));
   }
 
   @override
@@ -160,6 +176,7 @@ class _MapPageState extends State<MapPage> with TickerProviderStateMixin, Widget
     _drawings.fitRequest.removeListener(_onFitRequest);
     _drawings.error.removeListener(_onDrawingError);
     _tkgm.error.removeListener(_onTkgmError);
+    _route.target.removeListener(_onRoute);
     NativeBridge.incomingFile.removeListener(_onIncomingFile);
     _moveAnim?.dispose();
     _loc.stop();
@@ -438,6 +455,7 @@ class _MapPageState extends State<MapPage> with TickerProviderStateMixin, Widget
                   valueListenable: MapOverlays.items,
                   builder: (context, items, _) => Stack(children: [for (final o in items) ...o.buildLayers(context)]),
                 ),
+                RouteLayer(controller: _route),
                 const _AccuracyLayer(),
                 ListenableBuilder(
                   listenable: Listenable.merge([_points.points, AppNav.mapProject]),
@@ -544,6 +562,13 @@ class _MapPageState extends State<MapPage> with TickerProviderStateMixin, Widget
                 ),
               ],
             ),
+          ),
+          // Seçili hedef: yol tarifi (sağdaki düğmeleri kapatmaz).
+          Positioned(
+            left: 12,
+            right: 72,
+            bottom: 92 + pad.bottom,
+            child: RouteCard(controller: _route),
           ),
           // Nokta al.
           Positioned(

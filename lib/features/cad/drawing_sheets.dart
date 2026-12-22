@@ -16,6 +16,7 @@ import '../../core/ui/theme.dart';
 import '../map/location_service.dart';
 import '../projects/models.dart';
 import '../projects/project_repository.dart';
+import '../route/route_ui.dart';
 import 'cad_geo.dart';
 import 'cad_overlay.dart';
 import 'drawing_repository.dart';
@@ -775,7 +776,7 @@ class _LayersSheetState extends State<_LayersSheet> {
 }
 
 /// Çizimde dokunulan öğenin bilgisi: katman, uzunluk, alan, yakın yazılar.
-Future<void> showShapeInfoSheet(BuildContext context, Drawing d, GeoDrawing geo, int index) {
+Future<void> showShapeInfoSheet(BuildContext context, Drawing d, GeoDrawing geo, int index, {required LatLng at}) {
   final s = geo.shapes[index];
   final layer = geo.layers[s.layer];
   final len = s.lengthM;
@@ -843,7 +844,9 @@ Future<void> showShapeInfoSheet(BuildContext context, Drawing d, GeoDrawing geo,
               '${d.name} · ${first.latitude.toStringAsFixed(6)}°, ${first.longitude.toStringAsFixed(6)}°',
               style: const TextStyle(color: AppColors.textDim, fontSize: 12),
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: 12),
+            RouteButtons(point: at, label: near.isEmpty ? layer.name : '${layer.name} · ${near.first}'),
+            const SizedBox(height: 4),
             Align(
               alignment: Alignment.centerLeft,
               child: TextButton.icon(
