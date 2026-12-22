@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/ui/theme.dart';
 import '../map/map_layers.dart';
+import '../route/route_ui.dart';
 import 'tkgm_parcels.dart';
 
 const _line = Color(0xFFFFD54F);
@@ -50,7 +51,7 @@ class TkgmOverlay extends MapOverlay {
       }
     }
     if (hit == null) return false;
-    showTkgmParcelSheet(context, hit);
+    showTkgmParcelSheet(context, hit, at: point);
     return true;
   }
 }
@@ -110,7 +111,7 @@ class _TkgmLayer extends StatelessWidget {
 }
 
 /// Parsele dokununca: kısa kimlik bilgisi.
-Future<void> showTkgmParcelSheet(BuildContext context, TkgmParcel pc) {
+Future<void> showTkgmParcelSheet(BuildContext context, TkgmParcel pc, {required LatLng at}) {
   String v(String k) => '${pc.props[k] ?? ''}'.trim();
   final rows = <(String, String)>[
     ('İl / İlçe', [v('ilAd'), v('ilceAd')].where((e) => e.isNotEmpty).join(' / ')),
@@ -153,6 +154,8 @@ Future<void> showTkgmParcelSheet(BuildContext context, TkgmParcel pc) {
                   ],
                 ),
               ),
+            const SizedBox(height: 12),
+            RouteButtons(point: at, label: 'Parsel ${pc.label}'),
             const SizedBox(height: 8),
             const Text(
               'Kaynak: TKGM Parsel Sorgu. Bilgi amaçlıdır, resmi işlemde kullanılamaz.',

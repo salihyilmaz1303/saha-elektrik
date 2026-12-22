@@ -8,6 +8,7 @@ import '../../core/ui/app_nav.dart';
 import '../../core/ui/format.dart';
 import '../../core/ui/theme.dart';
 import '../projects/models.dart';
+import '../route/route_ui.dart';
 import 'location_service.dart';
 import 'map_page.dart' show pointColor, pointIcon;
 import 'point_models.dart';
@@ -343,6 +344,8 @@ Future<void> showPointDetailSheet(BuildContext context, GeoPoint p, {required Li
     context: context,
     backgroundColor: AppColors.surface,
     showDragHandle: true,
+    isScrollControlled: true,
+    useSafeArea: true,
     builder: (ctx) {
       final t = p.tm;
       final pos = LocationService.instance.position.value;
@@ -385,7 +388,7 @@ Future<void> showPointDetailSheet(BuildContext context, GeoPoint p, {required Li
         ),
       );
       return SafeArea(
-        child: Padding(
+        child: SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -428,6 +431,8 @@ Future<void> showPointDetailSheet(BuildContext context, GeoPoint p, {required Li
                 icon: const Icon(Icons.near_me_rounded, size: 18),
                 label: const Text('Aplikasyon (bu noktaya git)'),
               ),
+              const SizedBox(height: 8),
+              RouteButtons(point: LatLng(p.lat, p.lon), label: p.name),
               const SizedBox(height: 8),
               Row(
                 children: [
