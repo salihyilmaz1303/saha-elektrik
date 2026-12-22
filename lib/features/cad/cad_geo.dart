@@ -142,6 +142,9 @@ class GeoDrawing {
   final List<GeoText> texts;
   final List<GeoMark> marks;
 
+  /// Çizimde 3B yüzey/katı var ("3B" düğmesi önerilir).
+  bool has3d = false;
+
   /// [GeoShape.tm] değerlerinin ITRF96 3° dilimi.
   final int zone;
 

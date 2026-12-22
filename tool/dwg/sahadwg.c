@@ -4,12 +4,14 @@
  * yazar. DXF metni üretilmez ve yeniden ayrıştırılmaz; bu yüzden DWG açmak
  * dwg2dxf + DXF okumaya göre birkaç kat hızlıdır.
  *
- * Kullanım: sahadwg GİRDİ.dwg ÇIKTI.bin
+ * Kullanım: sahadwg [--3d] GİRDİ.dwg ÇIKTI.bin
+ *   --3d: 3 boyutlu görünüm için yükseklikler (30, 38, 210 …), çokyüzlü
+ *         köşe bağları, MESH ve ACIS (3DSOLID, REGION …) verisi de yazılır.
  *
  * Akış (küçük-endian):
  *   "SAHADWG1"
  *   kayıt*: u16 grup kodu, u8 tür (0 metin: u32 uzunluk + UTF-8,
- *           1 double, 2 int32)
+ *           1 double, 2 int32, 3 bayt dizisi: u32 uzunluk + baytlar)
  *   bitiş: u16 0xFFFF
  *
  * Grup kodları DXF ile aynıdır (0 öğe türü, 8 katman, 10/20 nokta …), böylece
@@ -33,6 +35,7 @@
 static FILE *out;
 static Dwg_Data dwg;
 static int is_tu; /* R2007+: dizgiler UTF-16 */
+static int mode3d; /* --3d */
 
 /* ---- yazıcı ---- */
 
@@ -66,6 +69,38 @@ static void w_int (int code, long v)
   int32_t i = (int32_t)v;
   w_code (code, 2);
   fwrite (&i, 4, 1, out);
+}
+
+static void w_bytes (int code, const void *p, size_t len)
+{
+  uint32_t n = (uint32_t)len;
+  w_code (code, 3);
+  fwrite (&n, 4, 1, out);
+  fwrite (p, 1, len, out);
+}
+
+/* Yalnız 3B kipte yazılan değerler: 2B akış küçük ve hızlı kalsın. */
+static void z_dbl (int code, double v)
+{
+  if (mode3d)
+    w_dbl (code, v);
+}
+
+static void z_ext (double x, double y, double z)
+{
+  if (mode3d && (x != 0 || y != 0 || z != 1))
+    {
+      w_dbl (210, x);
+      w_dbl (220, y);
+      w_dbl (230, z);
+    }
+}
+
+/* Kalınlık iki kipte de yazılır: 2B okuyucu çizimin 3B olduğunu anlar. */
+static void w_thick (double t)
+{
+  if (t != 0)
+    w_dbl (39, t);
 }
 
 /* DWG dizgisini UTF-8'e çevirir (sonuç serbest bırakılmaz; süreç kısa). */
@@ -144,7 +179,8 @@ static void common (const char *type, Dwg_Object_Entity *ent)
 
 static void text_like (Dwg_Object *obj, const char *type, BITCODE_T value,
                        BITCODE_2DPOINT ins, BITCODE_2DPOINT al, double h,
-                       double rot, int ha, int va)
+                       double rot, int ha, int va, double elev,
+                       BITCODE_BE ext)
 {
   common (type, obj->tio.entity);
   w_str (1, utf8 (value));
@@ -156,6 +192,8 @@ static void text_like (Dwg_Object *obj, const char *type, BITCODE_T value,
   w_dbl (50, rot * R2D);
   w_int (72, ha);
   w_int (73, va);
+  z_dbl (30, elev);
+  z_ext (ext.x, ext.y, ext.z);
 }
 
 static void attribs (Dwg_Object *owner)
@@ -169,7 +207,7 @@ static void attribs (Dwg_Object *owner)
           Dwg_Entity_ATTRIB *t = a->tio.entity->tio.ATTRIB;
           text_like (a, "ATTRIB", t->text_value, t->ins_pt, t->alignment_pt,
                      t->height, t->rotation, t->horiz_alignment,
-                     t->vert_alignment);
+                     t->vert_alignment, t->elevation, t->extrusion);
           w_int (70, t->flags);
         }
       a = get_next_owned_subentity (owner, a);
@@ -205,11 +243,20 @@ static void vertices (Dwg_Object *owner, int is3d)
               w_int (70, p->flag);
               w_dbl (10, p->point.x);
               w_dbl (20, p->point.y);
+              z_dbl (30, p->point.z);
             }
           else if (v->fixedtype == DWG_TYPE_VERTEX_PFACE_FACE)
             {
               w_str (0, "VERTEX");
               w_int (70, 128);
+              if (mode3d)
+                {
+                  Dwg_Entity_VERTEX_PFACE_FACE *p
+                      = v->tio.entity->tio.VERTEX_PFACE_FACE;
+                  int k;
+                  for (k = 0; k < 4; k++)
+                    w_int (71 + k, p->vertind[k]);
+                }
             }
         }
       v = get_next_owned_subentity (owner, v);
@@ -255,6 +302,7 @@ static void insert (Dwg_Object *obj, int minsert)
 {
   Dwg_Object_Entity *ent = obj->tio.entity;
   BITCODE_3DPOINT ins, sc;
+  BITCODE_BE ext;
   double rot;
   BITCODE_H blk;
   int has_attribs;
@@ -263,6 +311,7 @@ static void insert (Dwg_Object *obj, int minsert)
       Dwg_Entity_MINSERT *m = ent->tio.MINSERT;
       ins = m->ins_pt;
       sc = m->scale;
+      ext = m->extrusion;
       rot = m->rotation;
       blk = m->block_header;
       has_attribs = m->has_attribs;
@@ -272,6 +321,7 @@ static void insert (Dwg_Object *obj, int minsert)
       Dwg_Entity_INSERT *m = ent->tio.INSERT;
       ins = m->ins_pt;
       sc = m->scale;
+      ext = m->extrusion;
       rot = m->rotation;
       blk = m->block_header;
       has_attribs = m->has_attribs;
@@ -283,6 +333,9 @@ static void insert (Dwg_Object *obj, int minsert)
   w_dbl (41, sc.x);
   w_dbl (42, sc.y);
   w_dbl (50, rot * R2D);
+  z_dbl (30, ins.z);
+  z_dbl (43, sc.z);
+  z_ext (ext.x, ext.y, ext.z);
   if (minsert)
     {
       Dwg_Entity_MINSERT *m = ent->tio.MINSERT;
@@ -296,6 +349,43 @@ static void insert (Dwg_Object *obj, int minsert)
       w_int (66, 1);
       attribs (obj);
     }
+}
+
+/* ACIS gövdeli öğeler. Hepsi 3DSOLID ile aynı alanlarla başlar. 2B kipte
+   yalnız adı yazılır (çizim 3B mi sorusu için). SAT ya da SAB verisi
+   çözülmüş haliyle 310 kodunda gider; ayrıştırma Dart tarafındadır. */
+static void acis (Dwg_Object_Entity *ent, const char *type)
+{
+  Dwg_Entity_3DSOLID *e = ent->tio._3DSOLID;
+  size_t n;
+  common (type, ent);
+  if (!mode3d || !e || !e->acis_data)
+    return;
+  if (e->version >= 2 || e->sab_size)
+    n = e->sab_size;
+  else
+    n = strlen ((const char *)e->acis_data);
+  if (n > 0 && n < 0x7fffffff)
+    w_bytes (310, e->acis_data, n);
+}
+
+static void mesh (Dwg_Object_Entity *ent)
+{
+  Dwg_Entity_MESH *e = ent->tio.MESH;
+  BITCODE_BL i;
+  common ("MESH", ent);
+  if (!mode3d || !e->vertex || !e->faces)
+    return;
+  w_int (92, e->num_vertex);
+  for (i = 0; i < e->num_vertex; i++)
+    {
+      w_dbl (10, e->vertex[i].x);
+      w_dbl (20, e->vertex[i].y);
+      w_dbl (30, e->vertex[i].z);
+    }
+  w_int (93, e->num_faces);
+  for (i = 0; i < e->num_faces; i++)
+    w_int (90, e->faces[i]);
 }
 
 static int is_dimension (unsigned t)
@@ -335,6 +425,10 @@ static void entity (Dwg_Object *obj)
         w_dbl (20, e->start.y);
         w_dbl (11, e->end.x);
         w_dbl (21, e->end.y);
+        z_dbl (30, e->start.z);
+        z_dbl (31, e->end.z);
+        w_thick (e->thickness);
+        z_ext (e->extrusion.x, e->extrusion.y, e->extrusion.z);
         break;
       }
     case DWG_TYPE_LWPOLYLINE:
@@ -342,7 +436,11 @@ static void entity (Dwg_Object *obj)
         Dwg_Entity_LWPOLYLINE *e = ent->tio.LWPOLYLINE;
         common ("LWPOLYLINE", ent);
         w_int (70, (e->flag & 512) ? 1 : 0);
+        z_dbl (210, e->extrusion.x);
+        z_dbl (220, e->extrusion.y);
         w_dbl (230, e->extrusion.z);
+        z_dbl (38, e->elevation);
+        w_thick (e->thickness);
         for (i = 0; e->points && i < e->num_points; i++)
           {
             w_dbl (10, e->points[i].x);
@@ -357,6 +455,9 @@ static void entity (Dwg_Object *obj)
         Dwg_Entity_POLYLINE_2D *e = ent->tio.POLYLINE_2D;
         common ("POLYLINE", ent);
         w_int (70, e->flag);
+        z_dbl (30, e->elevation);
+        w_thick (e->thickness);
+        z_ext (e->extrusion.x, e->extrusion.y, e->extrusion.z);
         vertices (obj, 0);
         break;
       }
@@ -376,6 +477,10 @@ static void entity (Dwg_Object *obj)
     case DWG_TYPE_POLYLINE_MESH:
       common ("POLYLINE", ent);
       w_int (70, ent->tio.POLYLINE_MESH->flag | 16);
+      w_int (71, ent->tio.POLYLINE_MESH->num_m_verts);
+      w_int (72, ent->tio.POLYLINE_MESH->num_n_verts);
+      w_int (73, ent->tio.POLYLINE_MESH->m_density);
+      w_int (74, ent->tio.POLYLINE_MESH->n_density);
       vertices (obj, 1);
       break;
     case DWG_TYPE_CIRCLE:
@@ -385,7 +490,11 @@ static void entity (Dwg_Object *obj)
         w_dbl (10, e->center.x);
         w_dbl (20, e->center.y);
         w_dbl (40, e->radius);
+        z_dbl (30, e->center.z);
+        z_dbl (210, e->extrusion.x);
+        z_dbl (220, e->extrusion.y);
         w_dbl (230, e->extrusion.z);
+        w_thick (e->thickness);
         break;
       }
     case DWG_TYPE_ARC:
@@ -397,7 +506,11 @@ static void entity (Dwg_Object *obj)
         w_dbl (40, e->radius);
         w_dbl (50, e->start_angle * R2D);
         w_dbl (51, e->end_angle * R2D);
+        z_dbl (30, e->center.z);
+        z_dbl (210, e->extrusion.x);
+        z_dbl (220, e->extrusion.y);
         w_dbl (230, e->extrusion.z);
+        w_thick (e->thickness);
         break;
       }
     case DWG_TYPE_ELLIPSE:
@@ -411,6 +524,9 @@ static void entity (Dwg_Object *obj)
         w_dbl (40, e->axis_ratio);
         w_dbl (41, e->start_angle);
         w_dbl (42, e->end_angle);
+        z_dbl (30, e->center.z);
+        z_dbl (31, e->sm_axis.z);
+        z_ext (e->extrusion.x, e->extrusion.y, e->extrusion.z);
         break;
       }
     case DWG_TYPE_SPLINE:
@@ -432,11 +548,13 @@ static void entity (Dwg_Object *obj)
               {
                 w_dbl (10, fit.ctrl_pts[i].x);
                 w_dbl (20, fit.ctrl_pts[i].y);
+                z_dbl (30, fit.ctrl_pts[i].z);
               }
             for (i = 0; e->fit_pts && i < e->num_fit_pts; i++)
               {
                 w_dbl (11, e->fit_pts[i].x);
                 w_dbl (21, e->fit_pts[i].y);
+                z_dbl (31, e->fit_pts[i].z);
               }
             break;
           }
@@ -446,6 +564,7 @@ static void entity (Dwg_Object *obj)
           {
             w_dbl (10, e->ctrl_pts[i].x);
             w_dbl (20, e->ctrl_pts[i].y);
+            z_dbl (30, e->ctrl_pts[i].z);
             if (weighted)
               w_dbl (41, e->ctrl_pts[i].w);
           }
@@ -453,6 +572,7 @@ static void entity (Dwg_Object *obj)
           {
             w_dbl (11, e->fit_pts[i].x);
             w_dbl (21, e->fit_pts[i].y);
+            z_dbl (31, e->fit_pts[i].z);
           }
         break;
       }
@@ -470,6 +590,9 @@ static void entity (Dwg_Object *obj)
         w_dbl (22, e->corner3.y);
         w_dbl (13, e->corner4.x);
         w_dbl (23, e->corner4.y);
+        z_dbl (30, e->elevation);
+        w_thick (e->thickness);
+        z_ext (e->extrusion.x, e->extrusion.y, e->extrusion.z);
         break;
       }
     case DWG_TYPE__3DFACE:
@@ -484,6 +607,12 @@ static void entity (Dwg_Object *obj)
         w_dbl (22, e->corner3.y);
         w_dbl (13, e->corner4.x);
         w_dbl (23, e->corner4.y);
+        w_dbl (30, e->corner1.z);
+        w_dbl (31, e->corner2.z);
+        w_dbl (32, e->corner3.z);
+        w_dbl (33, e->corner4.z);
+        if (e->invis_flags)
+          w_int (70, e->invis_flags);
         break;
       }
     case DWG_TYPE_LEADER:
@@ -494,6 +623,7 @@ static void entity (Dwg_Object *obj)
           {
             w_dbl (10, e->points[i].x);
             w_dbl (20, e->points[i].y);
+            z_dbl (30, e->points[i].z);
           }
         break;
       }
@@ -503,6 +633,7 @@ static void entity (Dwg_Object *obj)
         common ("POINT", ent);
         w_dbl (10, e->x);
         w_dbl (20, e->y);
+        z_dbl (30, e->z);
         break;
       }
     case DWG_TYPE_TEXT:
@@ -510,7 +641,7 @@ static void entity (Dwg_Object *obj)
         Dwg_Entity_TEXT *e = ent->tio.TEXT;
         text_like (obj, "TEXT", e->text_value, e->ins_pt, e->alignment_pt,
                    e->height, e->rotation, e->horiz_alignment,
-                   e->vert_alignment);
+                   e->vert_alignment, e->elevation, e->extrusion);
         break;
       }
     case DWG_TYPE_MTEXT:
@@ -524,6 +655,9 @@ static void entity (Dwg_Object *obj)
         w_int (71, e->attachment);
         w_dbl (11, e->x_axis_dir.x);
         w_dbl (21, e->x_axis_dir.y);
+        z_dbl (30, e->ins_pt.z);
+        z_dbl (31, e->x_axis_dir.z);
+        z_ext (e->extrusion.x, e->extrusion.y, e->extrusion.z);
         break;
       }
     case DWG_TYPE_INSERT:
@@ -532,7 +666,32 @@ static void entity (Dwg_Object *obj)
     case DWG_TYPE_MINSERT:
       insert (obj, 1);
       break;
+    case DWG_TYPE__3DSOLID:
+      acis (ent, "3DSOLID");
+      break;
+    case DWG_TYPE_REGION:
+      acis (ent, "REGION");
+      break;
+    case DWG_TYPE_BODY:
+      acis (ent, "BODY");
+      break;
+    case DWG_TYPE_PLANESURFACE:
+    case DWG_TYPE_EXTRUDEDSURFACE:
+    case DWG_TYPE_LOFTEDSURFACE:
+    case DWG_TYPE_REVOLVEDSURFACE:
+    case DWG_TYPE_SWEPTSURFACE:
+    case DWG_TYPE_NURBSURFACE:
+      acis (ent, "SURFACE");
+      break;
+    case DWG_TYPE_MESH:
+      mesh (ent);
+      break;
     default:
+      /* Okunamayan öğeler (AEC_WALL, vekil nesneler …) sayılabilsin. */
+      if (mode3d && obj->dxfname && t != DWG_TYPE_SEQEND
+          && t != DWG_TYPE_BLOCK && t != DWG_TYPE_ENDBLK
+          && t != DWG_TYPE_ATTDEF)
+        common (obj->dxfname, ent);
       break;
     }
 }
@@ -556,9 +715,15 @@ int main (int argc, char **argv)
   FILE *f;
   int err;
 
+  if (argc == 4 && strcmp (argv[1], "--3d") == 0)
+    {
+      mode3d = 1;
+      argv++;
+      argc--;
+    }
   if (argc != 3)
     {
-      fprintf (stderr, "Kullanım: %s GİRDİ.dwg ÇIKTI.bin\n", argv[0]);
+      fprintf (stderr, "Kullanım: %s [--3d] GİRDİ.dwg ÇIKTI.bin\n", argv[0]);
       return 2;
     }
   f = fopen (argv[1], "rb");
@@ -653,6 +818,7 @@ int main (int argc, char **argv)
         w_str (2, name);
         w_dbl (10, h->base_pt.x);
         w_dbl (20, h->base_pt.y);
+        z_dbl (30, h->base_pt.z);
         owned (o);
         w_str (0, "ENDBLK");
       }

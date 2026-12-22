@@ -13,12 +13,15 @@ import '../../core/geo/crs.dart';
 import '../../core/ui/app_nav.dart';
 import '../../core/ui/format.dart';
 import '../../core/ui/theme.dart';
+import '../cad3d/mesh_files.dart';
+import '../cad3d/viewer_page.dart';
 import '../map/location_service.dart';
 import '../projects/models.dart';
 import '../projects/project_repository.dart';
 import 'cad_geo.dart';
 import 'cad_overlay.dart';
 import 'drawing_repository.dart';
+import 'dxf_parser.dart' show DxfException;
 
 const _sheetShape = RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24)));
 
@@ -27,6 +30,7 @@ const _sheetShape = RoundedRectangleBorder(borderRadius: BorderRadius.vertical(t
 /// Eklendiyse true döner. [zoneHint]/[crs]: hızlı açmada bulunan / seçilen.
 Future<bool> importDrawingFlow(BuildContext context, {String? file, int? projectId, int? zoneHint, String? crs}) async {
   final messenger = ScaffoldMessenger.of(context);
+  final rootContext = Navigator.of(context, rootNavigator: true).context;
   var path = file;
   if (path == null) {
     final res = await FilePicker.pickFiles(type: FileType.any);
@@ -78,6 +82,7 @@ Future<bool> importDrawingFlow(BuildContext context, {String? file, int? project
   pid ??= await ProjectRepository.instance.save(Project(name: baseName));
 
   if (!context.mounted) return false;
+  if (mesh3dExtensions.contains(ext)) return _importUnplaced(context, path, pid);
   try {
     final watch = Stopwatch()..start();
     final (d, geo) = await withProgress(
@@ -101,11 +106,48 @@ Future<bool> importDrawingFlow(BuildContext context, {String? file, int? project
       bounds: LatLngBounds(LatLng(geo.south, geo.west), LatLng(geo.north, geo.east)),
       auto: true,
     );
-    messenger.showSnackBar(_resultSnack(d.name, geo, watch));
+    messenger.showSnackBar(_resultSnack(d.name, geo, watch, open3d: () => _try3d(rootContext, d)));
+    return true;
+  } catch (e) {
+    if (_onlyViewer(e) && context.mounted) return _importUnplaced(context, path, pid);
+    if (context.mounted) await _error(context, 'Çizim eklenemedi', '$e');
+    return false;
+  }
+}
+
+/// Haritaya oturmayan (koordinatsız) ya da yalnız 3B katı içeren çizim:
+/// hata yerine 3B/plan görüntüleyicide açılır.
+bool _onlyViewer(Object e) => e is GeoReferenceException || e is DxfException;
+
+Future<bool> _importUnplaced(BuildContext context, String path, int projectId) async {
+  final messenger = ScaffoldMessenger.of(context);
+  try {
+    // Okunamayan dosya işe eklenmesin: kayıt, görünüm hazır olunca.
+    await openViewer3d(
+      context,
+      file: path,
+      title: p.basenameWithoutExtension(path),
+      onReady: () => DrawingRepository.instance.importUnplaced(projectId: projectId, sourceFile: path),
+    );
+    messenger.showSnackBar(
+      const SnackBar(
+        content: Text(
+          'Dosyada ülke koordinatı olmadığı için haritaya konmadı. İşteki çizimlerden "3B" ile yeniden açabilirsiniz.',
+        ),
+      ),
+    );
     return true;
   } catch (e) {
     if (context.mounted) await _error(context, 'Çizim eklenemedi', '$e');
     return false;
+  }
+}
+
+Future<void> _try3d(BuildContext context, Drawing d) async {
+  try {
+    await openDrawing3d(context, d);
+  } catch (e) {
+    if (context.mounted) await _error(context, '3B görünüm açılamadı', '$e');
   }
 }
 
@@ -114,7 +156,9 @@ Future<bool> importDrawingFlow(BuildContext context, {String? file, int? project
 Future<void> openDrawingQuick(BuildContext context, String path, {int? zone, String? crs}) async {
   if (!await _checkExt(context, path)) return;
   if (!context.mounted) return;
+  if (mesh3dExtensions.contains(p.extension(path).toLowerCase())) return _quickViewer(context, path);
   final messenger = ScaffoldMessenger.of(context);
+  final rootContext = Navigator.of(context, rootNavigator: true).context;
   // Dilim önerisi: haritadaki işin dilimi, yoksa GPS'e en yakın dilim.
   final active = AppNav.mapProject.value;
   final project = active == null ? null : await ProjectRepository.instance.get(active);
@@ -136,7 +180,17 @@ Future<void> openDrawingQuick(BuildContext context, String path, {int? zone, Str
     );
     AppNav.tab.value = AppNav.mapTab;
     DrawingController.instance.showQuick(d, geo);
-    messenger.showSnackBar(_resultSnack(d.name, geo, watch));
+    messenger.showSnackBar(_resultSnack(d.name, geo, watch, open3d: () => _try3d(rootContext, d)));
+  } catch (e) {
+    if (!context.mounted) return;
+    if (_onlyViewer(e)) return _quickViewer(context, path);
+    await _error(context, 'Çizim açılamadı', '$e');
+  }
+}
+
+Future<void> _quickViewer(BuildContext context, String path) async {
+  try {
+    await openViewer3d(context, file: path, title: p.basenameWithoutExtension(path));
   } catch (e) {
     if (context.mounted) await _error(context, 'Çizim açılamadı', '$e');
   }
@@ -148,12 +202,13 @@ String crsSummary(CrsFit f) {
   return extra.isEmpty ? f.choice.label : '${f.choice.label} ($extra)';
 }
 
-SnackBar _resultSnack(String name, GeoDrawing geo, Stopwatch watch) {
+SnackBar _resultSnack(String name, GeoDrawing geo, Stopwatch watch, {required VoidCallback open3d}) {
   final eq = geo.marks.length;
   final secs = (watch.elapsedMilliseconds / 1000).toStringAsFixed(1).replaceAll('.', ',');
   return SnackBar(
     behavior: SnackBarBehavior.floating,
     margin: const EdgeInsets.fromLTRB(16, 0, 16, 150),
+    action: geo.has3d ? SnackBarAction(label: '3B gör', onPressed: open3d) : null,
     content: Text(
       '$name: ${geo.shapes.length} çizgi, ${geo.texts.length} yazı, ${geo.layers.length} katman'
       '${eq > 0 ? ', $eq direk/trafo vb.' : ''} ($secs sn)\n${crsSummary(geo.crs)}',
@@ -163,7 +218,7 @@ SnackBar _resultSnack(String name, GeoDrawing geo, Stopwatch watch) {
 
 Future<bool> _checkExt(BuildContext context, String path) async {
   final ext = p.extension(path).toLowerCase();
-  if (drawingExtensions.contains(ext)) return true;
+  if (drawingExtensions.contains(ext) || mesh3dExtensions.contains(ext)) return true;
   if (context.mounted) {
     await _error(
       context,
@@ -251,6 +306,7 @@ class QuickDrawingBar extends StatelessWidget {
                       ],
                     ),
                   ),
+                  if (q.geo.has3d) TextButton(onPressed: () => _try3d(context, q.drawing), child: const Text('3B')),
                   TextButton(
                     onPressed: () async {
                       final v = await showCrsPicker(context, current: q.drawing.crs, detected: q.geo.crs);
@@ -576,6 +632,11 @@ class DrawingTile extends StatelessWidget {
                   },
                   icon: const Icon(Icons.center_focus_strong_rounded, size: 18),
                   label: const Text('Çizime git'),
+                ),
+                TextButton.icon(
+                  onPressed: () => _try3d(context, d),
+                  icon: const Icon(Icons.view_in_ar_rounded, size: 18),
+                  label: const Text('3B'),
                 ),
                 TextButton.icon(
                   onPressed: () => showLayersSheet(context, d),

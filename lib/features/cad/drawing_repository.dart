@@ -201,6 +201,32 @@ class DrawingRepository {
     return (d, geo);
   }
 
+  /// Koordinatsız çizimi (ör. bina projesi) ya da 3B modeli işe ekler.
+  /// Haritada yeri yoktur: görünürlüğü kapalı kalır, 3B ekranda açılır.
+  Future<Drawing> importUnplaced({required int projectId, required String sourceFile}) async {
+    final base = p.basename(sourceFile);
+    final docs = await getApplicationDocumentsDirectory();
+    final dir = Directory(p.join(docs.path, 'drawings', '$projectId'));
+    await dir.create(recursive: true);
+    final safe = base.replaceAll(RegExp(r'[\\/:*?"<>|]'), '_');
+    final src = p.join(dir.path, '${DateTime.now().millisecondsSinceEpoch}_$safe');
+    await File(sourceFile).copy(src);
+    var path = src;
+    if (p.extension(src).toLowerCase() == '.dwg') path = await DwgConverter.read(src, p.withoutExtension(src));
+    final d = Drawing(
+      projectId: projectId,
+      name: p.basenameWithoutExtension(base),
+      path: path,
+      sourcePath: src,
+      format: p.extension(base).toLowerCase().substring(1),
+      zone: 33,
+      visible: false,
+    );
+    d.id = await _db.insert('layers', d.toMap());
+    revision.value++;
+    return d;
+  }
+
   /// Dosyayı işe bağlamadan okur (WhatsApp'tan "Birlikte aç"). Hiçbir şey
   /// kaydedilmez; DWG'nin okuma çıktısı geçici klasöre yazılır.
   Future<(Drawing, GeoDrawing)> readQuick(
@@ -323,5 +349,5 @@ GeoDrawing _parse(Uint8List bytes, CrsRequest req, String ext) {
     zoneHint: req.zone,
     gpsLat: req.gps?.lat,
     gpsLon: req.gps?.lon,
-  );
+  )..has3d = d.has3d;
 }
