@@ -148,6 +148,11 @@ void exportTests() {
     final bytes = Uint8List.fromList(encodeCp1254(dxf));
     final out = Platform.environment['TKGM_DXF_OUT'];
     if (out != null) File(out).writeAsBytesSync(bytes);
+    final dwgOut = Platform.environment['TKGM_DWGIN_OUT'];
+    if (dwgOut != null) File(dwgOut).writeAsStringSync(res.dwgInput);
+    expect(res.dwgInput, contains('L\tTKGM_PARSEL\t2'));
+    expect(RegExp(r'^P\t1\t256\t1\t4\t', multiLine: true).allMatches(res.dwgInput).length, 3);
+    expect(res.dwgInput, contains('Direk Ğ1'));
 
     final d = parseDxfBytes(bytes);
     final polys = d.shapes.where((s) => s.layer == 'TKGM_PARSEL').toList();
@@ -177,6 +182,8 @@ void exportTests() {
     final geo = georeference(src, 33);
     final hidden = {geo.layers.indexWhere((l) => l.name == 'GIZLI')};
     final res = buildMapDxf(drawings: [ExportDrawing('örnek', geo, hidden)]);
+    final dwgOut = Platform.environment['TKGM_DWGIN2_OUT'];
+    if (dwgOut != null) File(dwgOut).writeAsStringSync(res.dwgInput);
     final d = parseDxfBytes(Uint8List.fromList(encodeCp1254(res.dxf)));
     expect(d.layers.keys, contains('DIREK HATTI'));
     expect(d.layers.keys, isNot(contains('GIZLI')));

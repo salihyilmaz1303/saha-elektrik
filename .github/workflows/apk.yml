@@ -36,7 +36,7 @@ jobs:
 
       # DWG okuyucu: GNU LibreDWG, Android arm64 için derlenir ve APK'ya
       # libsahadwg.so (doğrudan okuma), libdwg2dxf.so (eski DWG için yedek) ve
-      # libdxf2dwg.so (haritayı DWG olarak kaydetme) olarak girer. Bir kez derlenir, sonra önbellekten gelir.
+      # libsahadwgw.so (haritayı DWG olarak kaydetme) olarak girer. Bir kez derlenir, sonra önbellekten gelir.
       - name: DWG okuyucu önbelleği
         id: dwgcache
         uses: actions/cache@v4
@@ -44,8 +44,8 @@ jobs:
           path: |
             android/app/src/main/jniLibs/arm64-v8a/libdwg2dxf.so
             android/app/src/main/jniLibs/arm64-v8a/libsahadwg.so
-            android/app/src/main/jniLibs/arm64-v8a/libdxf2dwg.so
-          key: dwgtools-${{ hashFiles('tool/build_dwg2dxf.sh', 'tool/dwg/sahadwg.c') }}
+            android/app/src/main/jniLibs/arm64-v8a/libsahadwgw.so
+          key: dwgtools-${{ hashFiles('tool/build_dwg2dxf.sh', 'tool/dwg/sahadwg.c', 'tool/dwg/sahadwgw.c') }}
 
       - name: DWG okuyucu derle (LibreDWG → Android arm64)
         if: steps.dwgcache.outputs.cache-hit != 'true'
